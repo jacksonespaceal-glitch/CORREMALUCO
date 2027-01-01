@@ -1,0 +1,2927 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RASTRO" />
+  <meta name="theme-color" content="#0B0F1A" />
+  <title>RASTRO</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter Font (SF Pro fallback) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Leaflet (Mapa Real do Google) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- MQTT over Secure WebSockets (Zero-Config Multiplayer para GitHub Pages) -->
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+
+  <!-- QRCode.js (Gerador de QR Code Real) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- jsQR (Leitor de QR Code via Câmera - Fallback para BarcodeDetector) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Inter"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg: #F2F5FC;
+      --surface: #FFFFFF;
+      --surface-2: #E4EBF7;
+      --text: #0B0F1A;
+      --muted: #64748B;
+      --border: rgba(11, 15, 26, 0.08);
+      --brand: #00E5A3;
+      --brand-2: #06B6D4;
+      --brand-text: #04130E;
+      --runner: #3B82F6;
+      --hunter: #FF4D6D;
+      --gold: #FFB703;
+      --purple: #9333EA;
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ios: cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    html.dark {
+      --bg: #0B0F1A;
+      --surface: #141B2D;
+      --surface-2: #1C253D;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --border: rgba(255, 255, 255, 0.09);
+      --brand: #00E5A3;
+      --brand-2: #06B6D4;
+      --brand-text: #04130E;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
+      letter-spacing: -0.02em;
+      transition: background-color 0.3s var(--ios), color 0.3s var(--ios);
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .tight { letter-spacing: -0.04em; }
+
+    /* Monolithic Shell */
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      max-width: 480px;
+      margin: 0 auto;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Unified Surfaces */
+    .surface {
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .surface-2 {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    /* Primary & Secondary Giant Buttons */
+    .btn-primary {
+      height: 64px;
+      border-radius: 28px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      color: var(--brand-text);
+      font-weight: 900;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+      box-shadow: 0 12px 30px -8px rgba(0, 229, 163, 0.45);
+      transition: transform 0.25s var(--spring), opacity 0.2s ease;
+    }
+    .btn-primary:active { transform: scale(0.96); opacity: 0.92; }
+
+    .btn-secondary {
+      height: 64px;
+      border-radius: 28px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+      transition: transform 0.25s var(--spring), background-color 0.2s ease;
+    }
+    .btn-secondary:active { transform: scale(0.96); background: var(--surface-2); }
+
+    .tap { transition: transform 0.25s var(--spring); }
+    .tap:active { transform: scale(0.94); }
+
+    /* Real Gooey Metaball Liquid Stretch Effect */
+    .gooey-layer {
+      filter: url(#rastro-goo);
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .gooey-pill {
+      position: absolute;
+      top: 5px;
+      bottom: 5px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      transition: left 0.48s var(--spring), width 0.48s var(--spring), transform 0.32s var(--spring), background 0.3s ease;
+      will-change: left, width, transform;
+    }
+    .gooey-pill.stretching {
+      transform: scaleX(1.24) scaleY(0.82);
+    }
+    .gooey-trail {
+      position: absolute;
+      top: 7px;
+      bottom: 7px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      opacity: 0.85;
+      transition: left 0.62s cubic-bezier(0.22, 1.4, 0.36, 1), width 0.62s cubic-bezier(0.22, 1.4, 0.36, 1), background 0.3s ease;
+      will-change: left, width;
+    }
+
+    /* Home Organic Radar */
+    @keyframes radarBlob1 {
+      0%, 100% { transform: scale(0.88) translate(0, 0); opacity: 0.65; }
+      50% { transform: scale(1.24) translate(7px, -7px); opacity: 0.25; }
+    }
+    @keyframes radarBlob2 {
+      0%, 100% { transform: scale(1.12) translate(0, 0); opacity: 0.3; }
+      50% { transform: scale(0.8) translate(-7px, 7px); opacity: 0.7; }
+    }
+    .blob-1 { animation: radarBlob1 4s ease-in-out infinite; }
+    .blob-2 { animation: radarBlob2 3.4s ease-in-out infinite; }
+
+    /* Sheets & Overlays */
+    .sheet { transition: transform 0.42s var(--ios), opacity 0.3s ease; }
+    .sheet.hidden-sheet {
+      transform: translateY(100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* iOS Toast Notification */
+    #ios-toast {
+      position: absolute;
+      top: max(14px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translate(-50%, -150%);
+      z-index: 3000;
+      background: #141B2D;
+      color: #FFFFFF;
+      border: 1px solid rgba(0, 229, 163, 0.35);
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 14px 40px rgba(0,0,0,0.45);
+      transition: transform 0.45s var(--spring);
+      white-space: nowrap;
+      max-width: 90vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #ios-toast.show { transform: translate(-50%, 0); }
+
+    /* Range Slider iOS */
+    input[type="range"].ios-range {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      outline: none;
+    }
+    input[type="range"].ios-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--brand);
+      box-shadow: 0 3px 12px rgba(0,229,163,0.45);
+      cursor: pointer;
+    }
+
+    /* Google Maps Dark Mode Filter */
+    html.dark .map-dark-filter .leaflet-tile-pane {
+      filter: invert(92%) hue-rotate(180deg) brightness(90%) contrast(94%) saturate(75%);
+    }
+    .leaflet-control-attribution { display: none !important; }
+    .leaflet-container { background: var(--bg) !important; font-family: inherit !important; }
+
+    /* Slide-to-confirm Caught */
+    .slide-track {
+      position: relative;
+      height: 62px;
+      border-radius: 999px;
+      background: rgba(255, 77, 109, 0.16);
+      border: 1.5px solid rgba(255, 77, 109, 0.42);
+      overflow: hidden;
+      touch-action: none;
+    }
+    .slide-thumb {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: #FF4D6D;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      cursor: grab;
+      box-shadow: 0 6px 18px rgba(255, 77, 109, 0.5);
+    }
+
+    /* Self GPS Marker Pulse */
+    @keyframes gpsPulse {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      100% { transform: scale(2.4); opacity: 0; }
+    }
+    .gps-me-wrap { position: relative; width: 24px; height: 24px; }
+    .gps-me-pulse {
+      position: absolute; inset: 0; border-radius: 50%;
+      background: #00E5A3; animation: gpsPulse 1.8s ease-out infinite;
+    }
+    .gps-me-dot {
+      position: absolute; inset: 3px; border-radius: 50%;
+      background: #00E5A3; border: 3px solid #FFFFFF;
+      box-shadow: 0 0 14px rgba(0, 229, 163, 0.85);
+    }
+
+    /* Custom Ping Marker */
+    @keyframes pingRadar {
+      0% { transform: scale(1); opacity: 0.8; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .ping-marker-box {
+      display: flex; flex-direction: column; align-items: center;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+    }
+    .ping-avatar-ring {
+      position: relative; width: 44px; height: 44px; border-radius: 50%;
+      border: 3px solid #3B82F6; background: #141B2D;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; overflow: visible;
+      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.65);
+    }
+    .ping-avatar-ring::before {
+      content: ''; position: absolute; inset: -4px; border-radius: 50%;
+      border: 2px solid #3B82F6; animation: pingRadar 1.6s ease-out infinite;
+    }
+    .ping-avatar-inner {
+      width: 100%; height: 100%; border-radius: 50%; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ping-name-tag {
+      margin-top: 3px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(11, 15, 26, 0.92); color: #FFFFFF;
+      border: 1px solid rgba(59, 130, 246, 0.55);
+      font-size: 11px; font-weight: 800; white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    .ping-age-tag {
+      margin-top: 2px; padding: 1px 6px; border-radius: 999px;
+      background: #3B82F6; color: #FFFFFF;
+      font-size: 10px; font-weight: 900; font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Medals */
+    .medal-ring {
+      background: linear-gradient(145deg, #FFD166, #FFB703, #D97706);
+      box-shadow: 0 8px 22px -6px rgba(255, 183, 3, 0.55);
+    }
+    .medal-locked {
+      background: var(--surface-2);
+      filter: grayscale(1);
+      opacity: 0.48;
+    }
+
+    /* QR Scanner Frame */
+    @keyframes scanLine {
+      0%, 100% { top: 8%; }
+      50% { top: 88%; }
+    }
+    .qr-scan-line {
+      position: absolute; left: 8%; right: 8%; height: 3px;
+      background: #00E5A3; box-shadow: 0 0 14px #00E5A3;
+      border-radius: 999px; animation: scanLine 2s ease-in-out infinite;
+    }
+
+    /* Postgame Victory / Defeat Dynamic Themes */
+    #screen-postgame.theme-victory {
+      background: radial-gradient(circle at top, rgba(0, 229, 163, 0.24), var(--bg) 52%);
+    }
+    #screen-postgame.theme-defeat {
+      background: radial-gradient(circle at top, rgba(239, 68, 68, 0.26), var(--bg) 52%);
+    }
+
+    /* Hide Scrollbar */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body>
+
+  <!-- SVG GOOEY METABALL FILTER -->
+  <svg style="position:absolute;width:0;height:0;pointer-events:none;">
+    <defs>
+      <filter id="rastro-goo">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
+        <feColorMatrix in="blur" mode="matrix" values="
+          1 0 0 0 0
+          0 1 0 0 0
+          0 0 1 0 0
+          0 0 0 22 -9" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </defs>
+  </svg>
+
+  <div id="app">
+
+    <!-- iOS DYNAMIC TOAST -->
+    <div id="ios-toast">RASTRO</div>
+
+    <!-- ================================================================== -->
+    <!-- 1. ONBOARDING DE PERFIL                                            -->
+    <!-- ================================================================== -->
+    <section id="screen-onboarding" class="hidden absolute inset-0 z-[1000] bg-[var(--bg)] flex flex-col justify-between px-6 pt-[max(48px,env(safe-area-inset-top))] pb-[max(28px,env(safe-area-inset-bottom))]">
+      <div>
+        <div class="text-xs font-black uppercase tracking-widest text-[#00E5A3] mb-2">RASTRO</div>
+        <h1 class="text-4xl font-black tight leading-none">Seu perfil.</h1>
+      </div>
+
+      <div class="space-y-7">
+        <div class="flex flex-col items-center gap-4">
+          <div id="onb-avatar-preview" class="w-24 h-24 rounded-full surface flex items-center justify-center text-5xl overflow-hidden shadow-lg ring-4 ring-[#00E5A3]/30">
+            ⚡
+          </div>
+          <label class="tap text-xs font-extrabold text-[#00E5A3] underline cursor-pointer">
+            Escolher foto da galeria
+            <input type="file" accept="image/*" class="hidden" onchange="handleAvatarUpload(event, 'onb')">
+          </label>
+        </div>
+
+        <div id="onb-emoji-grid" class="grid grid-cols-6 gap-2"></div>
+
+        <input id="onb-name-input" type="text" maxlength="18" placeholder="Seu nome"
+          class="w-full h-16 rounded-[24px] surface px-5 text-center text-2xl font-extrabold tight outline-none focus:ring-2 focus:ring-[#00E5A3]" />
+      </div>
+
+      <button onclick="completeOnboarding()" class="btn-primary w-full">ENTRAR</button>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- 2. CONTEÚDO PRINCIPAL (3 ABAS: JOGAR, PERFIL, RANKING)             -->
+    <!-- ================================================================== -->
+    <main id="main-tabs" class="flex-1 flex flex-col overflow-hidden">
+
+      <!-- ==================== ABA 1: JOGAR ==================== -->
+      <section id="tab-play" class="flex-1 flex flex-col justify-between px-6 pt-[max(20px,env(safe-area-inset-top))] pb-[calc(104px+env(safe-area-inset-bottom))]">
+        <div class="flex items-center justify-between">
+          <button onclick="switchTab(1)" class="tap surface rounded-full pl-1.5 pr-4 py-1.5 flex items-center gap-2.5">
+            <div id="home-avatar" class="w-8 h-8 rounded-full surface-2 flex items-center justify-center text-base overflow-hidden">⚡</div>
+            <span id="home-name" class="text-sm font-extrabold tight">Jogador</span>
+          </button>
+
+          <div class="flex items-center gap-2">
+            <button onclick="triggerInstallPWA()" id="btn-install-pwa" class="tap surface px-3.5 h-11 rounded-full flex items-center gap-1.5 text-xs font-black text-[#00E5A3]" title="Instalar App">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+              <span>Instalar</span>
+            </button>
+            <button onclick="toggleFullscreen()" class="tap w-11 h-11 rounded-full surface flex items-center justify-center" title="Tela Cheia">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>
+            </button>
+            <button onclick="toggleSilent()" id="btn-silent" class="tap w-11 h-11 rounded-full surface flex items-center justify-center" title="Silencioso">
+              <svg id="ico-sound-on" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+              <svg id="ico-sound-off" class="w-5 h-5 hidden text-[#FF4D6D]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+            </button>
+            <button onclick="toggleTheme()" class="tap w-11 h-11 rounded-full surface flex items-center justify-center" title="Tema">
+              <svg class="w-5 h-5 dark:hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+              <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Center Brand + Organic Liquid Radar -->
+        <div class="flex flex-col items-center justify-center text-center my-auto">
+          <div class="relative w-40 h-40 flex items-center justify-center mb-6">
+            <div class="gooey-layer flex items-center justify-center">
+              <div class="w-28 h-28 rounded-full bg-[#00E5A3] blob-1"></div>
+              <div class="w-24 h-24 rounded-full bg-[#06B6D4] blob-2 absolute"></div>
+            </div>
+            <div class="relative z-10 w-18 h-18 w-[70px] h-[70px] rounded-full bg-[var(--bg)] border-4 border-[#00E5A3] flex items-center justify-center shadow-2xl">
+              <div class="w-5 h-5 rounded-full bg-[#00E5A3]"></div>
+            </div>
+          </div>
+          <h1 class="text-5xl font-black tight tracking-tighter bg-gradient-to-r from-[#00E5A3] to-[#06B6D4] bg-clip-text text-transparent">RASTRO</h1>
+        </div>
+
+        <!-- Bottom Unified 2 Giant Buttons -->
+        <div class="space-y-3">
+          <button onclick="createRoom()" class="btn-primary w-full">CRIAR SALA</button>
+          <button onclick="openJoinSheet()" class="btn-secondary w-full">ENTRAR NA SALA</button>
+        </div>
+      </section>
+
+      <!-- ==================== ABA 2: PERFIL & MEDALHAS ==================== -->
+      <section id="tab-profile" class="hidden flex-1 overflow-y-auto no-scrollbar px-6 pt-[max(20px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))] space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-3xl font-black tight">Perfil</h2>
+          <button onclick="toggleUnit()" id="btn-unit" class="tap surface px-4 py-2 rounded-full text-xs font-extrabold text-[#00E5A3]">km</button>
+        </div>
+
+        <!-- Profile Editor Block -->
+        <div class="surface rounded-[28px] p-5 flex items-center gap-4">
+          <label class="relative cursor-pointer shrink-0">
+            <div id="prof-avatar" class="w-16 h-16 rounded-full surface-2 flex items-center justify-center text-3xl overflow-hidden ring-2 ring-[#00E5A3]/40">⚡</div>
+            <input type="file" accept="image/*" class="hidden" onchange="handleAvatarUpload(event, 'prof')">
+          </label>
+          <div class="flex-1 min-w-0">
+            <input id="prof-name-input" type="text" maxlength="18" onchange="updateProfileName(this.value)"
+              class="w-full bg-transparent text-xl font-black tight outline-none" />
+            <div class="text-xs font-semibold text-[var(--muted)]">Toque no nome ou avatar para editar</div>
+          </div>
+        </div>
+
+        <!-- Profile Subtabs with Gooey Menu -->
+        <div class="relative h-12 surface rounded-full p-1 flex items-center" id="prof-subtabs">
+          <div class="gooey-layer">
+            <div class="gooey-trail" id="prof-trail"></div>
+            <div class="gooey-pill" id="prof-pill"></div>
+          </div>
+          <button onclick="switchProfileSubtab(0)" class="prof-tab relative z-10 flex-1 h-full rounded-full font-extrabold text-xs text-[#04130E]">Estatísticas</button>
+          <button onclick="switchProfileSubtab(1)" class="prof-tab relative z-10 flex-1 h-full rounded-full font-extrabold text-xs text-[var(--muted)]">Medalhas (<span id="ach-count">0/10</span>)</button>
+        </div>
+
+        <!-- Subtab 0: Stats -->
+        <div id="prof-pane-stats" class="space-y-4">
+          <div class="surface rounded-[28px] p-5 grid grid-cols-3 gap-3 text-center">
+            <div>
+              <div id="stat-games" class="text-2xl font-black tabular">0</div>
+              <div class="text-[11px] font-bold text-[var(--muted)]">Partidas</div>
+            </div>
+            <div>
+              <div id="stat-wins" class="text-2xl font-black tabular text-[#00E5A3]">0</div>
+              <div class="text-[11px] font-bold text-[var(--muted)]">Vitórias</div>
+            </div>
+            <div>
+              <div id="stat-dist" class="text-2xl font-black tabular">0.0</div>
+              <div id="stat-dist-unit" class="text-[11px] font-bold text-[var(--muted)]">km</div>
+            </div>
+            <div class="col-span-3 pt-3 mt-1 border-t border-[var(--border)] flex justify-around">
+              <div>
+                <span id="stat-captures" class="text-lg font-black tabular text-[#FF4D6D]">0</span>
+                <span class="text-xs font-bold text-[var(--muted)] ml-1">Capturas</span>
+              </div>
+              <div>
+                <span id="stat-points" class="text-lg font-black tabular text-[#FFB703]">0</span>
+                <span class="text-xs font-bold text-[var(--muted)] ml-1">Pontos</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtab 1: Medalhas -->
+        <div id="prof-pane-medals" class="hidden">
+          <div id="achievements-grid" class="grid grid-cols-3 gap-3"></div>
+        </div>
+      </section>
+
+      <!-- ==================== ABA 3: RANKING ==================== -->
+      <section id="tab-ranking" class="hidden flex-1 overflow-y-auto no-scrollbar px-6 pt-[max(20px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))] space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-3xl font-black tight">Ranking</h2>
+          <div class="relative h-10 w-40 surface rounded-full p-1 flex items-center" id="rk-tabs">
+            <div class="gooey-layer">
+              <div class="gooey-trail" id="rk-trail"></div>
+              <div class="gooey-pill" id="rk-pill"></div>
+            </div>
+            <button onclick="setRankingFilter(0, 'month')" class="rk-tab relative z-10 flex-1 h-full rounded-full text-xs font-extrabold text-[#04130E]">Mensal</button>
+            <button onclick="setRankingFilter(1, 'all')" class="rk-tab relative z-10 flex-1 h-full rounded-full text-xs font-extrabold text-[var(--muted)]">Geral</button>
+          </div>
+        </div>
+
+        <div id="ranking-list" class="surface rounded-[28px] divide-y divide-[var(--border)] overflow-hidden"></div>
+      </section>
+
+    </main>
+
+    <!-- ================================================================== -->
+    <!-- BARRA INFERIOR UNIFICADA COM GOSMA LÍQUIDA GOOEY (3 ABAS)          -->
+    <!-- ================================================================== -->
+    <nav id="bottom-dock" class="absolute bottom-[max(16px,env(safe-area-inset-bottom))] left-6 right-6 z-[300] h-16 surface rounded-full p-1.5 flex items-center shadow-2xl">
+      <div class="gooey-layer">
+        <div class="gooey-trail" id="dock-trail"></div>
+        <div class="gooey-pill" id="dock-pill"></div>
+      </div>
+      <button onclick="switchTab(0)" class="dock-item relative z-10 flex-1 h-full rounded-full font-black text-sm transition-colors text-[#04130E]">Jogar</button>
+      <button onclick="switchTab(1)" class="dock-item relative z-10 flex-1 h-full rounded-full font-black text-sm transition-colors text-[var(--muted)]">Perfil</button>
+      <button onclick="switchTab(2)" class="dock-item relative z-10 flex-1 h-full rounded-full font-black text-sm transition-colors text-[var(--muted)]">Ranking</button>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- SHEET: ENTRAR COM CÓDIGO (3 CAIXAS GRANDES + SCANNER QR)           -->
+    <!-- ================================================================== -->
+    <div id="sheet-join" class="sheet hidden-sheet absolute inset-0 z-[500] bg-[var(--bg)] flex flex-col justify-between px-6 pt-[max(24px,env(safe-area-inset-top))] pb-[max(28px,env(safe-area-inset-bottom))]">
+      <div class="flex items-center justify-between">
+        <button onclick="closeJoinSheet()" class="tap w-11 h-11 rounded-full surface flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <span class="text-sm font-extrabold">Entrar na Sala</span>
+        <div class="w-11"></div>
+      </div>
+
+      <div class="space-y-6">
+        <h2 class="text-3xl font-black tight text-center">Código da sala</h2>
+        <div class="grid grid-cols-3 gap-4 max-w-[270px] mx-auto" id="code-boxes">
+          <input maxlength="1" class="code-box h-20 rounded-3xl surface text-center text-4xl font-black uppercase tabular outline-none focus:ring-2 focus:ring-[#00E5A3]" />
+          <input maxlength="1" class="code-box h-20 rounded-3xl surface text-center text-4xl font-black uppercase tabular outline-none focus:ring-2 focus:ring-[#00E5A3]" />
+          <input maxlength="1" class="code-box h-20 rounded-3xl surface text-center text-4xl font-black uppercase tabular outline-none focus:ring-2 focus:ring-[#00E5A3]" />
+        </div>
+        <button onclick="openQrScanner()" class="tap w-full h-14 rounded-2xl surface flex items-center justify-center gap-2.5 text-sm font-black text-[#00E5A3]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+          <span>ESCANEAR QR CODE</span>
+        </button>
+      </div>
+
+      <button onclick="submitJoinCode()" class="btn-primary w-full">ENTRAR</button>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- 3. LOBBY / SALA (DIFERENÇA VISUAL ANFITRIÃO vs CONVIDADO)          -->
+    <!-- ================================================================== -->
+    <div id="screen-lobby" class="sheet hidden-sheet absolute inset-0 z-[600] bg-[var(--bg)] flex flex-col px-6 pt-[max(18px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
+      <!-- Top Bar -->
+      <div class="flex items-center justify-between mb-3">
+        <button onclick="leaveRoom()" class="tap w-11 h-11 rounded-full surface flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+
+        <div id="lobby-role-badge" class="px-4 py-1.5 rounded-full text-xs font-black tracking-wider flex items-center gap-1.5 bg-[#FFB703]/20 text-[#FFB703] border border-[#FFB703]/40">
+          <span>👑</span><span id="lobby-role-text">ANFITRIÃO</span>
+        </div>
+
+        <button onclick="openRulesSheet()" id="btn-lobby-rules" class="tap surface px-4 py-2.5 rounded-full text-xs font-extrabold">Regras</button>
+      </div>
+
+      <!-- Room Header Card (Gold for Host, Blue for Guest) -->
+      <div id="lobby-hero-card" class="surface rounded-[28px] p-5 text-center mb-4 border-2 border-[#FFB703]/50">
+        <div class="flex items-center justify-center gap-2 mb-1">
+          <span id="net-dot" class="w-2 h-2 rounded-full bg-[#00E5A3]"></span>
+          <span id="net-label" class="text-[11px] font-extrabold text-[var(--muted)]">Online</span>
+        </div>
+        <div id="lobby-code" class="text-6xl font-black tabular tracking-[0.18em] leading-none mb-4">---</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="copyRoomLink()" class="tap surface-2 h-10 rounded-2xl text-xs font-extrabold">Copiar Link</button>
+          <button onclick="shareRoomLink()" class="tap surface-2 h-10 rounded-2xl text-xs font-extrabold">Enviar</button>
+          <button onclick="openQrModal()" class="tap surface-2 h-10 rounded-2xl text-xs font-extrabold">QR Code</button>
+        </div>
+      </div>
+
+      <!-- Mode Selector with Gooey Pill -->
+      <div id="lobby-mode-bar" class="relative h-12 surface rounded-full p-1 grid grid-cols-4 items-center mb-4">
+        <div class="gooey-layer">
+          <div class="gooey-trail" id="mode-trail"></div>
+          <div class="gooey-pill" id="mode-pill"></div>
+        </div>
+        <button onclick="setRoomMode('classic', 0)" data-mode="classic" class="mode-btn relative z-10 h-full rounded-full text-[11px] font-black text-[#04130E]">Clássico</button>
+        <button onclick="setRoomMode('infection', 1)" data-mode="infection" class="mode-btn relative z-10 h-full rounded-full text-[11px] font-black text-[var(--muted)]">Infecção</button>
+        <button onclick="setRoomMode('ctf', 2)" data-mode="ctf" class="mode-btn relative z-10 h-full rounded-full text-[11px] font-black text-[var(--muted)]">Bandeira</button>
+        <button onclick="setRoomMode('infiltrator', 3)" data-mode="infiltrator" class="mode-btn relative z-10 h-full rounded-full text-[11px] font-black text-[var(--muted)]">Infiltrado</button>
+      </div>
+
+      <!-- Players List -->
+      <div class="flex items-center justify-between mb-2 px-1">
+        <span class="text-xs font-extrabold text-[var(--muted)]">JOGADORES (<span id="lobby-count">1</span>)</span>
+        <button onclick="randomizeTeams()" id="btn-randomize" class="tap text-xs font-extrabold text-[#FFB703]">Sortear times</button>
+      </div>
+      <div id="lobby-players" class="flex-1 overflow-y-auto no-scrollbar surface rounded-[28px] divide-y divide-[var(--border)] mb-4"></div>
+
+      <!-- Bottom Action -->
+      <div id="lobby-host-cta">
+        <button onclick="hostStartGame()" class="btn-primary w-full">INICIAR PARTIDA</button>
+      </div>
+      <div id="lobby-guest-cta" class="hidden h-16 rounded-[28px] surface border border-[#3B82F6]/40 flex items-center justify-center text-sm font-extrabold text-[#3B82F6]">
+        Aguardando o anfitrião iniciar...
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- SHEET: REGRAS & ZONA (SOMENTE-LEITURA PARA CONVIDADOS)             -->
+    <!-- ================================================================== -->
+    <div id="sheet-rules" class="sheet hidden-sheet absolute inset-0 z-[700] bg-[var(--bg)] flex flex-col px-6 pt-[max(20px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-2xl font-black tight">Regras & Zona</h2>
+        <button onclick="closeRulesSheet()" class="tap surface px-4 py-2 rounded-full text-xs font-extrabold text-[#00E5A3]">OK</button>
+      </div>
+
+      <div id="rules-readonly-banner" class="hidden mb-3 px-4 py-2.5 rounded-2xl bg-[#3B82F6]/15 border border-[#3B82F6]/35 text-xs font-extrabold text-[#3B82F6] text-center">
+        Modo visualização — Apenas o Anfitrião edita as regras
+      </div>
+
+      <div id="rules-content-wrap" class="flex-1 overflow-y-auto no-scrollbar space-y-5 pb-4">
+        <!-- Presets with Gooey Pill -->
+        <div class="relative h-12 surface rounded-full p-1 grid grid-cols-3 items-center" id="preset-bar">
+          <div class="gooey-layer">
+            <div class="gooey-trail" id="preset-trail"></div>
+            <div class="gooey-pill" id="preset-pill"></div>
+          </div>
+          <button onclick="applyPreset('quick', 0)" class="preset-btn relative z-10 h-full rounded-full text-xs font-black text-[var(--muted)]">Rápida</button>
+          <button onclick="applyPreset('standard', 1)" class="preset-btn relative z-10 h-full rounded-full text-xs font-black text-[#04130E]">Padrão</button>
+          <button onclick="applyPreset('park', 2)" class="preset-btn relative z-10 h-full rounded-full text-xs font-black text-[var(--muted)]">Parque</button>
+        </div>
+
+        <!-- Mini-map Google -->
+        <div class="space-y-2">
+          <div class="flex justify-between items-center px-1">
+            <span class="text-xs font-extrabold text-[var(--muted)]">CENTRO DA ZONA (TOQUE NO MAPA)</span>
+            <button onclick="centerZoneOnMe()" class="text-xs font-extrabold text-[#00E5A3]">Meu GPS</button>
+          </div>
+          <div id="zone-editor-map" class="w-full h-44 rounded-[24px] overflow-hidden surface map-dark-filter"></div>
+        </div>
+
+        <!-- Sliders -->
+        <div class="surface rounded-[28px] p-5 space-y-5">
+          <div>
+            <div class="flex justify-between text-sm font-extrabold mb-2">
+              <span>Duração</span><span id="lbl-dur" class="tabular text-[#00E5A3]">20 min</span>
+            </div>
+            <input id="rng-dur" type="range" min="5" max="60" step="5" value="20" oninput="syncRulesUI()" class="ios-range">
+          </div>
+          <div>
+            <div class="flex justify-between text-sm font-extrabold mb-2">
+              <span>Vantagem</span><span id="lbl-head" class="tabular text-[#00E5A3]">60 seg</span>
+            </div>
+            <input id="rng-head" type="range" min="15" max="180" step="15" value="60" oninput="syncRulesUI()" class="ios-range">
+          </div>
+          <div>
+            <div class="flex justify-between text-sm font-extrabold mb-2">
+              <span>Frequência do Ping</span><span id="lbl-ping" class="tabular text-[#00E5A3]">2 min</span>
+            </div>
+            <input id="rng-ping" type="range" min="0" max="5" step="1" value="2" oninput="syncRulesUI()" class="ios-range">
+          </div>
+          <div>
+            <div class="flex justify-between text-sm font-extrabold mb-2">
+              <span>Raio da Zona</span><span id="lbl-zone" class="tabular text-[#00E5A3]">500 m</span>
+            </div>
+            <input id="rng-zone" type="range" min="0" max="2000" step="100" value="500" oninput="syncRulesUI()" class="ios-range">
+          </div>
+        </div>
+
+        <!-- Modifiers -->
+        <div class="surface rounded-[28px] divide-y divide-[var(--border)] overflow-hidden">
+          <div class="p-4 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-extrabold">Toque de Recolher</div>
+              <div class="text-xs text-[var(--muted)]">Zona pula para área menor</div>
+            </div>
+            <button onclick="toggleRuleFlag('curfew')" id="tgl-curfew" class="w-12 h-7 rounded-full bg-[var(--surface-2)] p-1 flex items-center transition-all">
+              <div class="w-5 h-5 rounded-full bg-white shadow"></div>
+            </button>
+          </div>
+          <div class="p-4 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-extrabold">Modo Caos</div>
+              <div class="text-xs text-[var(--muted)]">Eventos surpresa na rodada</div>
+            </div>
+            <button onclick="toggleRuleFlag('chaos')" id="tgl-chaos" class="w-12 h-7 rounded-full bg-[var(--surface-2)] p-1 flex items-center transition-all">
+              <div class="w-5 h-5 rounded-full bg-white shadow"></div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- 4. TELA DE JOGO (MAPA REAL + MINI MENU + CHAT + SPRING SLIDER)     -->
+    <!-- ================================================================== -->
+    <div id="screen-game" class="hidden absolute inset-0 z-[800] bg-[#0B0F1A] flex flex-col">
+      <!-- Fullscreen Google Map -->
+      <div id="live-map" class="w-full h-full map-dark-filter z-10"></div>
+
+      <!-- Dynamic Island Top Pill -->
+      <div class="absolute top-[max(14px,env(safe-area-inset-top))] left-4 right-4 z-[400] flex justify-center pointer-events-none">
+        <div class="bg-[#0B0F1A]/90 backdrop-blur-xl text-white border border-white/15 rounded-full px-5 py-2.5 flex items-center gap-4 shadow-2xl pointer-events-auto">
+          <div class="flex items-center gap-2">
+            <span id="hud-role-dot" class="w-2.5 h-2.5 rounded-full bg-[#3B82F6]"></span>
+            <span id="hud-role" class="text-xs font-black uppercase tracking-wider">FUGITIVO</span>
+          </div>
+          <div class="h-4 w-px bg-white/15"></div>
+          <div id="hud-timer" class="text-xl font-black tabular tracking-tight">20:00</div>
+          <div class="h-4 w-px bg-white/15"></div>
+          <div class="text-xs font-bold text-white/75 tabular">Ping <span id="hud-ping">02:00</span></div>
+        </div>
+      </div>
+
+      <!-- Out-of-Zone Alert (ONLY RUNNERS) -->
+      <div id="hud-zone-warn" class="hidden absolute top-24 left-4 right-4 z-[410] bg-[#FF4D6D] text-white rounded-3xl px-4 py-3 text-center shadow-xl">
+        <div class="text-xs font-black uppercase">FORA DA ZONA</div>
+        <div id="hud-zone-warn-sub" class="text-xs font-bold tabular">Volte agora! Visível em 30s</div>
+      </div>
+
+      <!-- Mini Menu Expansível (Jogadores) -->
+      <div class="absolute left-4 top-24 z-[405]">
+        <button onclick="toggleMiniMenu()" id="btn-mini-menu" class="tap h-11 px-4 rounded-full bg-[#141B2D]/90 backdrop-blur-xl text-white border border-white/15 text-xs font-black flex items-center gap-2 shadow-xl">
+          <span id="mini-menu-dot" class="w-2 h-2 rounded-full bg-[#00E5A3]"></span>
+          <span id="mini-menu-label">Jogadores</span>
+        </button>
+        <div id="mini-menu-panel" class="hidden mt-2 w-64 max-h-72 overflow-y-auto no-scrollbar rounded-[24px] bg-[#141B2D]/95 backdrop-blur-xl border border-white/15 p-3 space-y-2 shadow-2xl text-white">
+          <div id="mini-menu-title" class="text-[11px] font-black uppercase tracking-wider text-[#94A3B8] px-1">Status</div>
+          <div id="mini-menu-list" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- GPS Permission Prompt -->
+      <div id="gps-prompt" class="hidden absolute inset-0 z-[450] bg-[#0B0F1A]/90 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center text-white space-y-5">
+        <div class="text-4xl">📍</div>
+        <h3 class="text-2xl font-black tight">GPS Necessário</h3>
+        <p class="text-sm text-white/70">Autorize o acesso à sua localização para jogar no mapa real com seus amigos.</p>
+        <button onclick="requestRealGPS()" class="btn-primary w-full max-w-xs">ATIVAR GPS</button>
+      </div>
+
+      <!-- Map Controls (Right Corner) -->
+      <div class="absolute right-4 bottom-40 z-[400] flex flex-col items-end gap-2.5">
+        <!-- Map / Satellite Gooey Switch -->
+        <div class="relative h-10 w-36 rounded-full bg-[#141B2D]/90 backdrop-blur-xl border border-white/15 p-1 flex items-center shadow-xl">
+          <div class="gooey-layer">
+            <div class="gooey-trail" id="maptype-trail"></div>
+            <div class="gooey-pill" id="maptype-pill"></div>
+          </div>
+          <button onclick="setSatelliteMode(false, 0)" class="maptype-btn relative z-10 flex-1 h-full rounded-full text-[11px] font-black text-[#04130E]">Mapa</button>
+          <button onclick="setSatelliteMode(true, 1)" class="maptype-btn relative z-10 flex-1 h-full rounded-full text-[11px] font-black text-white/70">Satélite</button>
+        </div>
+
+        <button onclick="centerLiveMap()" class="tap w-12 h-12 rounded-full bg-[#141B2D]/90 backdrop-blur-xl text-[#00E5A3] border border-white/15 flex items-center justify-center shadow-lg" title="Centralizar em mim">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        </button>
+
+        <button onclick="hostEndGame()" id="btn-end-match" class="hidden tap w-12 h-12 rounded-full bg-[#FF4D6D] text-white flex items-center justify-center shadow-lg" title="Encerrar">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Bottom Unified Controls -->
+      <div class="absolute bottom-[max(20px,env(safe-area-inset-bottom))] left-4 right-4 z-[420] space-y-3">
+        <button id="btn-ctf-act" onclick="handleCtfAction()" class="hidden btn-primary w-full">FINCAR BANDEIRA</button>
+        <button id="btn-vote-act" onclick="openVoteSheet()" class="hidden btn-primary w-full !bg-[#9333EA] !text-white">VOTAÇÃO</button>
+
+        <div class="flex items-center gap-3">
+          <!-- Chat Button (Replaces Radio) -->
+          <button onclick="openChatSheet()" id="btn-chat" class="tap relative shrink-0 w-[62px] h-[62px] rounded-full bg-[#3B82F6] text-white flex items-center justify-center shadow-xl">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+            <span id="chat-unread-badge" class="hidden absolute -top-1 -right-1 min-w-[22px] h-[22px] px-1 rounded-full bg-[#FF4D6D] text-white text-[11px] font-black flex items-center justify-center border-2 border-[#0B0F1A]">0</span>
+          </button>
+
+          <!-- Slide to Confirm Caught (Spring Physics) -->
+          <div id="caught-slider" class="slide-track flex-1 flex items-center justify-center">
+            <div id="caught-thumb" class="slide-thumb">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </div>
+            <span class="text-xs font-black uppercase tracking-wider text-[#FF4D6D] pl-6 pointer-events-none">DESLIZAR: FUI PEGO</span>
+          </div>
+
+          <!-- Spectator / Hunter Info Pill -->
+          <div id="hunter-pill" class="hidden flex-1 h-[62px] rounded-full bg-[#141B2D]/90 backdrop-blur-xl border border-white/15 text-white flex items-center justify-center text-xs font-extrabold">
+            CAÇANDO AO VIVO
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- SHEET: CHAT DA PARTIDA (TIME vs GERAL — TEXTO, FOTO E ÁUDIO)       -->
+    <!-- ================================================================== -->
+    <div id="sheet-chat" class="sheet hidden-sheet absolute inset-0 z-[860] bg-[var(--bg)] flex flex-col pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div class="px-5 flex items-center justify-between mb-3">
+        <button onclick="closeChatSheet()" class="tap w-10 h-10 rounded-full surface flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+
+        <!-- Gooey Channel Switch -->
+        <div class="relative h-11 w-56 surface rounded-full p-1 flex items-center" id="chat-tabs">
+          <div class="gooey-layer">
+            <div class="gooey-trail" id="chat-trail"></div>
+            <div class="gooey-pill" id="chat-pill"></div>
+          </div>
+          <button onclick="switchChatChannel('team', 0)" class="chat-tab relative z-10 flex-1 h-full rounded-full text-xs font-black text-white">Time</button>
+          <button onclick="switchChatChannel('general', 1)" class="chat-tab relative z-10 flex-1 h-full rounded-full text-xs font-black text-[var(--muted)]">Geral</button>
+        </div>
+
+        <div class="w-10"></div>
+      </div>
+
+      <!-- Fixed Warning Banner for General Chat -->
+      <div id="chat-general-banner" class="hidden mx-5 mb-3 px-4 py-2 rounded-2xl bg-[#9333EA] text-white text-[11px] font-black uppercase tracking-wider text-center shadow-lg">
+        CHAT GERAL • TODOS OS JOGADORES VEEM
+      </div>
+
+      <!-- Messages Feed -->
+      <div id="chat-messages" class="flex-1 overflow-y-auto no-scrollbar px-5 space-y-3 pb-3"></div>
+
+      <!-- Input Bar (Text + Photo + Audio) -->
+      <div class="px-4 pt-2 flex items-center gap-2">
+        <label class="tap w-11 h-11 rounded-full surface flex items-center justify-center cursor-pointer shrink-0">
+          <svg class="w-5 h-5 text-[#00E5A3]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="sendChatPhoto(event)">
+        </label>
+
+        <input id="chat-input" type="text" placeholder="Mensagem..." onkeydown="if(event.key==='Enter') sendChatText()"
+          class="flex-1 h-11 rounded-full surface px-4 text-sm font-semibold outline-none" />
+
+        <button onmousedown="startChatAudio(event)" onmouseup="stopChatAudio()" ontouchstart="startChatAudio(event)" ontouchend="stopChatAudio()"
+          id="btn-chat-mic" class="tap w-11 h-11 rounded-full surface flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-[#FF4D6D]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+        </button>
+
+        <button onclick="sendChatText()" id="btn-chat-send" class="tap w-11 h-11 rounded-full bg-[#00E5A3] text-[#04130E] flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- 5. PÓS-RODADA (VITÓRIA/DERROTA + ESTATÍSTICAS GLOBAIS + NOVO ROUND)-->
+    <!-- ================================================================== -->
+    <div id="screen-postgame" class="sheet hidden-sheet absolute inset-0 z-[900] bg-[var(--bg)] flex flex-col px-6 pt-[max(20px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))] overflow-y-auto no-scrollbar">
+      <div class="flex items-center justify-between mb-2">
+        <span id="pg-result-badge" class="text-xs font-black uppercase tracking-widest text-[#00E5A3]">RESULTADO</span>
+        <button onclick="exitToHomeFromPostGame()" class="tap surface px-4 py-2 rounded-full text-xs font-extrabold">Sair</button>
+      </div>
+
+      <h2 id="pg-outcome" class="text-4xl font-black tight leading-none mb-1">VITÓRIA</h2>
+      <p id="pg-title" class="text-sm font-bold text-[var(--muted)] mb-4">Fugitivos Venceram</p>
+
+      <!-- Postgame Gooey Tabs -->
+      <div class="relative h-12 surface rounded-full p-1 grid grid-cols-3 items-center mb-4" id="pg-tabs">
+        <div class="gooey-layer">
+          <div class="gooey-trail" id="pg-trail"></div>
+          <div class="gooey-pill" id="pg-pill"></div>
+        </div>
+        <button onclick="switchPostGameTab(0)" class="pg-tab relative z-10 h-full rounded-full text-xs font-black text-[#04130E]">Resumo</button>
+        <button onclick="switchPostGameTab(1)" class="pg-tab relative z-10 h-full rounded-full text-xs font-black text-[var(--muted)]">Estatísticas</button>
+        <button onclick="switchPostGameTab(2)" class="pg-tab relative z-10 h-full rounded-full text-xs font-black text-[var(--muted)]">Replay</button>
+      </div>
+
+      <!-- Pane 0: Resumo & Detalhamento de Pontos -->
+      <div id="pg-pane-summary" class="space-y-4 mb-5">
+        <div class="surface rounded-[28px] p-5 grid grid-cols-3 gap-2 text-center">
+          <div>
+            <div id="pg-time" class="text-2xl font-black tabular">00:00</div>
+            <div class="text-[11px] font-bold text-[var(--muted)]">Tempo</div>
+          </div>
+          <div>
+            <div id="pg-dist" class="text-2xl font-black tabular">0.0 km</div>
+            <div class="text-[11px] font-bold text-[var(--muted)]">Distância</div>
+          </div>
+          <div>
+            <div id="pg-pts" class="text-2xl font-black tabular text-[#00E5A3]">+0</div>
+            <div class="text-[11px] font-bold text-[var(--muted)]">Pontos</div>
+          </div>
+        </div>
+
+        <div id="pg-pts-breakdown" class="surface rounded-[28px] p-4 space-y-2 text-xs font-bold"></div>
+
+        <button onclick="downloadStoryCard()" class="btn-secondary w-full !h-14 !text-sm">BAIXAR CARD STORY (9:16)</button>
+      </div>
+
+      <!-- Pane 1: Estatísticas de Todo Mundo -->
+      <div id="pg-pane-stats" class="hidden space-y-3 mb-5">
+        <div id="pg-all-stats" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Pane 2: Replay -->
+      <div id="pg-pane-replay" class="hidden surface rounded-[28px] p-3 mb-5 space-y-3">
+        <div id="replay-map" class="w-full h-60 rounded-[20px] overflow-hidden map-dark-filter"></div>
+        <div class="flex items-center gap-3 px-1">
+          <button onclick="toggleReplay()" id="btn-rep-play" class="tap w-10 h-10 rounded-full bg-[#00E5A3] text-[#04130E] font-black text-sm flex items-center justify-center">▶</button>
+          <input type="range" id="rep-scrub" min="0" max="100" value="0" oninput="scrubReplay(this.value)" class="ios-range flex-1">
+          <button onclick="cycleReplaySpeed()" id="btn-rep-spd" class="tap surface-2 px-3 py-1.5 rounded-full text-xs font-extrabold tabular">1x</button>
+        </div>
+      </div>
+
+      <!-- Bottom New Round Action -->
+      <div class="mt-auto space-y-2">
+        <button id="btn-new-round" onclick="hostNewRound()" class="btn-primary w-full">NOVO ROUND</button>
+        <div id="guest-wait-round" class="hidden h-14 rounded-[24px] surface flex items-center justify-center text-xs font-extrabold text-[#3B82F6]">
+          Aguardando anfitrião iniciar novo round...
+        </div>
+      </div>
+      <canvas id="story-canvas" width="1080" height="1920" class="hidden"></canvas>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- MODALS: QR CODE, SCANNER QR, QUEM TE PEGOU, MEDALHA, JOGADOR, PWA  -->
+    <!-- ================================================================== -->
+    <div id="modal-qr" class="hidden absolute inset-0 z-[950] bg-black/75 backdrop-blur-md flex items-center justify-center p-6" onclick="closeQrModal()">
+      <div class="surface rounded-[32px] p-6 flex flex-col items-center gap-4" onclick="event.stopPropagation()">
+        <div class="text-3xl font-black tabular tracking-[0.2em]" id="qr-code-text">---</div>
+        <div id="qr-container" class="bg-white p-3 rounded-2xl"></div>
+        <button onclick="closeQrModal()" class="btn-secondary w-full !h-12 !text-sm">Fechar</button>
+      </div>
+    </div>
+
+    <!-- QR Camera Scanner Modal -->
+    <div id="modal-qr-scanner" class="hidden absolute inset-0 z-[960] bg-black flex flex-col justify-between p-6">
+      <div class="flex items-center justify-between text-white">
+        <span class="text-sm font-black">Aponte para o QR Code</span>
+        <button onclick="closeQrScanner()" class="tap w-10 h-10 rounded-full bg-white/15 flex items-center justify-center">✕</button>
+      </div>
+      <div class="relative w-full aspect-square max-w-xs mx-auto rounded-[32px] overflow-hidden border-2 border-[#00E5A3]">
+        <video id="qr-video" playsinline autoplay muted class="w-full h-full object-cover"></video>
+        <div class="qr-scan-line"></div>
+      </div>
+      <canvas id="qr-scan-canvas" class="hidden"></canvas>
+      <div class="text-center text-xs font-bold text-white/70">Detecta links ou códigos de 3 letras automaticamente</div>
+    </div>
+
+    <!-- Who Caught You Modal -->
+    <div id="modal-caught-by" class="hidden absolute inset-0 z-[960] bg-black/80 backdrop-blur-md flex items-center justify-center p-6">
+      <div class="surface rounded-[32px] p-6 w-full max-w-xs space-y-4">
+        <h3 class="text-2xl font-black tight text-center">Quem pegou você?</h3>
+        <div id="caught-by-list" class="space-y-2 max-h-64 overflow-y-auto no-scrollbar"></div>
+        <button onclick="confirmCaughtBy(null, 'Zona / Desistência')" class="tap w-full h-12 rounded-2xl surface-2 text-xs font-extrabold text-[var(--muted)]">Zona / Desistência</button>
+      </div>
+    </div>
+
+    <!-- Medal Detail Modal -->
+    <div id="modal-medal" class="hidden absolute inset-0 z-[960] bg-black/75 backdrop-blur-md flex items-center justify-center p-6" onclick="closeMedalModal()">
+      <div class="surface rounded-[32px] p-6 w-full max-w-xs text-center space-y-4" onclick="event.stopPropagation()">
+        <div id="md-icon" class="w-24 h-24 mx-auto rounded-full flex items-center justify-center text-white"></div>
+        <div>
+          <h3 id="md-title" class="text-xl font-black tight">Medalha</h3>
+          <p id="md-desc" class="text-xs text-[var(--muted)] mt-1"></p>
+        </div>
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs font-extrabold"><span id="md-cat">Categoria</span><span id="md-prog" class="tabular">0/1</span></div>
+          <div class="h-2 rounded-full bg-[var(--surface-2)] overflow-hidden">
+            <div id="md-bar" class="h-full rounded-full bg-[#FFB703]" style="width:0%"></div>
+          </div>
+          <div id="md-date" class="text-[11px] font-bold text-[var(--muted)]"></div>
+        </div>
+        <button onclick="closeMedalModal()" class="btn-secondary w-full !h-12 !text-sm">Fechar</button>
+      </div>
+    </div>
+
+    <!-- Player Ranking Detail Modal -->
+    <div id="modal-player" class="hidden absolute inset-0 z-[960] bg-black/75 backdrop-blur-md flex items-center justify-center p-6" onclick="closePlayerModal()">
+      <div class="surface rounded-[32px] p-6 w-full max-w-xs text-center space-y-4" onclick="event.stopPropagation()">
+        <div id="pl-avatar" class="w-20 h-20 mx-auto rounded-full surface-2 flex items-center justify-center text-4xl overflow-hidden"></div>
+        <h3 id="pl-name" class="text-xl font-black tight">Jogador</h3>
+        <div id="pl-stats" class="grid grid-cols-2 gap-2.5 text-left"></div>
+        <button onclick="closePlayerModal()" class="btn-secondary w-full !h-12 !text-sm">Fechar</button>
+      </div>
+    </div>
+
+    <!-- iOS Install Guide Modal -->
+    <div id="modal-ios-pwa" class="hidden absolute inset-0 z-[960] bg-black/80 backdrop-blur-md flex items-center justify-center p-6" onclick="this.classList.add('hidden')">
+      <div class="surface rounded-[32px] p-6 w-full max-w-xs space-y-4 text-center" onclick="event.stopPropagation()">
+        <div class="text-3xl">📲</div>
+        <h3 class="text-xl font-black tight">Instalar na Tela Inicial</h3>
+        <p class="text-xs text-[var(--muted)] leading-relaxed">
+          No Safari, toque em <b>Compartilhar</b> (ícone com seta para cima) e depois em <b>Adicionar à Tela de Início</b> para usar o RASTRO em tela cheia.
+        </p>
+        <button onclick="document.getElementById('modal-ios-pwa').classList.add('hidden')" class="btn-primary w-full !h-12 !text-sm">Entendi</button>
+      </div>
+    </div>
+
+    <!-- Vote Modal -->
+    <div id="modal-vote" class="hidden absolute inset-0 z-[950] bg-black/75 backdrop-blur-md flex items-center justify-center p-6">
+      <div class="surface rounded-[32px] p-6 w-full max-w-xs space-y-4">
+        <h3 class="text-2xl font-black tight text-center">Quem é o Infiltrado?</h3>
+        <div id="vote-list" class="space-y-2"></div>
+        <button onclick="closeVoteSheet()" class="btn-secondary w-full !h-12 !text-sm">Cancelar</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ==================================================================
+    // 1. CONSTANTS, MEDALS, PROFILE & KNOWN PLAYERS
+    // ==================================================================
+    const EMOJIS = ['⚡','🔥','🐺','🦊','👻','🕶️','🏃','🎯','🛸','🐉','🦅','🌑'];
+    const ACHIEVEMENTS = [
+      { id: 'first', title: 'Estreia', desc: 'Complete sua primeira partida real', cat: 'Geral • +50 pts', target: 1, key: 'games', svg: '<path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/>' },
+      { id: 'untouchable', title: 'Intocável', desc: 'Vença uma rodada como Fugitivo', cat: 'Fugitivo • +100 pts', target: 1, key: 'runnerWins', svg: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
+      { id: 'hunter', title: 'Caçador', desc: 'Vença uma rodada como Caçador', cat: 'Caçador • +100 pts', target: 1, key: 'hunterWins', svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>' },
+      { id: 'predator', title: 'Predador', desc: 'Faça 5 capturas acumuladas', cat: 'Caçador • +150 pts', target: 5, key: 'captures', svg: '<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>' },
+      { id: 'runner1k', title: 'Corredor', desc: 'Percorra 1 km real em partidas', cat: 'Distância • +75 pts', target: 1000, key: 'distM', svg: '<path d="M13 4v6l5 3M12 22a10 10 0 110-20 10 10 0 010 20z"/>' },
+      { id: 'marathon', title: 'Maratona', desc: 'Percorra 5 km acumulados', cat: 'Distância • +200 pts', target: 5000, key: 'distM', svg: '<path d="M4 17l6-6 4 4 6-8"/>' },
+      { id: 'survivor', title: 'Resistência', desc: 'Aguente 10+ minutos em uma rodada', cat: 'Tempo • +120 pts', target: 600, key: 'maxTimeSec', svg: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>' },
+      { id: 'infil', title: 'Infiltrado', desc: 'Vença no modo Infiltrado', cat: 'Modo • +120 pts', target: 1, key: 'infilWins', svg: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>' },
+      { id: 'flag', title: 'Bandeira', desc: 'Capture uma bandeira inimiga', cat: 'Modo • +120 pts', target: 1, key: 'flagCaps', svg: '<path d="M4 21V4m0 0h13l-2 5 2 5H4"/>' },
+      { id: 'veteran', title: 'Veterano', desc: 'Complete 10 partidas reais', cat: 'Geral • +250 pts', target: 10, key: 'games', svg: '<path d="M6 9H4.5a2.5 2.5 0 010-5H6m12 5h1.5a2.5 2.5 0 000-5H18M6 4h12v6a6 6 0 01-12 0V4zm6 12v5m-4 0h8"/>' }
+    ];
+
+    const appState = {
+      profile: loadProfile(),
+      knownPlayers: loadKnownPlayers(),
+      silent: false,
+      activeTab: 0,
+      satellite: false,
+      rankingFilter: 'month',
+      deferredPrompt: null,
+      mqtt: null,
+      room: {
+        code: null,
+        hostId: null,
+        stateVersion: 0,
+        status: 'lobby', // lobby | playing | ended
+        mode: 'classic',
+        roles: {}, // Authoritative map { [uid]: 'runner'|'hunter'|'blue'|'red' }
+        rules: { durationMin: 20, headStartSec: 60, pingMin: 2, zoneRadiusM: 500, curfew: false, chaos: false, center: [-26.243, -48.638] },
+        players: {},
+        flags: { blue: null, red: null },
+        infiltratorId: null,
+        startedAt: 0,
+        winnerTeam: '',
+        winnerText: '',
+        roundCaptures: {} // { [hunterId]: count }
+      },
+      chat: {
+        channel: 'team', // 'team' | 'general'
+        messages: [],
+        unread: 0,
+        open: false,
+        mediaRecorder: null,
+        chunks: []
+      },
+      gps: {
+        watchId: null,
+        backupTimer: null,
+        pos: loadCachedPos(),
+        accuracy: 15,
+        path: [],
+        distanceM: 0
+      },
+      game: {
+        tick: null,
+        wakeLock: null,
+        keepAliveOsc: null,
+        outOfZoneSince: null,
+        replayFrames: [],
+        replayIdx: 0,
+        replayTimer: null,
+        replaySpeed: 1
+      }
+    };
+
+    let liveMap = null, zoneEditorMap = null, replayMap = null;
+    let liveLayers = { tile: null, me: null, acc: null, zone: null, others: {}, pings: {} };
+    let zoneCircleEditor = null;
+    let audioCtx = null;
+    let qrStream = null, qrRaf = null;
+
+    function loadProfile() {
+      try {
+        const raw = localStorage.getItem('rastro_profile_v2');
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {
+        id: 'u_' + Math.random().toString(36).slice(2, 10),
+        name: '',
+        avatar: '⚡',
+        unit: 'km',
+        stats: { games: 0, wins: 0, losses: 0, runnerWins: 0, hunterWins: 0, infilWins: 0, flagCaps: 0, chaosGames: 0, distM: 0, maxTimeSec: 0, captures: 0, points: 0 },
+        unlocked: {} // { [achId]: timestamp }
+      };
+    }
+
+    function saveProfile() {
+      try { localStorage.setItem('rastro_profile_v2', JSON.stringify(appState.profile)); } catch (e) {}
+      upsertKnownPlayer(getMyPublicSummary());
+      renderProfile();
+      renderRankings();
+    }
+
+    function loadKnownPlayers() {
+      try {
+        const raw = localStorage.getItem('rastro_known_players');
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {};
+    }
+
+    function upsertKnownPlayer(summary) {
+      if (!summary || !summary.id || !summary.name) return;
+      appState.knownPlayers[summary.id] = {
+        ...(appState.knownPlayers[summary.id] || {}),
+        ...summary,
+        lastSeen: Date.now()
+      };
+      try { localStorage.setItem('rastro_known_players', JSON.stringify(appState.knownPlayers)); } catch (e) {}
+    }
+
+    function getMyPublicSummary() {
+      const p = appState.profile;
+      return {
+        id: p.id, name: p.name, avatar: p.avatar,
+        points: p.stats.points, wins: p.stats.wins, losses: p.stats.losses || 0,
+        captures: p.stats.captures, games: p.stats.games,
+        distM: p.stats.distM, maxTimeSec: p.stats.maxTimeSec
+      };
+    }
+
+    function loadCachedPos() {
+      try {
+        const raw = localStorage.getItem('rastro_last_pos');
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return null;
+    }
+
+    // ==================================================================
+    // 2. PWA MANIFEST & DYNAMIC ICONS + BOOT
+    // ==================================================================
+    function setupDynamicPWA() {
+      const makeIcon = (size) => {
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0B0F1A';
+        ctx.fillRect(0, 0, size, size);
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#00E5A3');
+        grad.addColorStop(1, '#06B6D4');
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size * 0.34, 0, Math.PI * 2);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = size * 0.08;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size * 0.14, 0, Math.PI * 2);
+        ctx.fillStyle = '#00E5A3';
+        ctx.fill();
+        return c.toDataURL('image/png');
+      };
+
+      const icon192 = makeIcon(192);
+      const icon512 = makeIcon(512);
+
+      const appleIcon = document.createElement('link');
+      appleIcon.rel = 'apple-touch-icon';
+      appleIcon.href = icon192;
+      document.head.appendChild(appleIcon);
+
+      const manifest = {
+        name: 'RASTRO',
+        short_name: 'RASTRO',
+        start_url: window.location.pathname,
+        display: 'standalone',
+        display_override: ['fullscreen', 'standalone'],
+        background_color: '#0B0F1A',
+        theme_color: '#0B0F1A',
+        icons: [
+          { src: icon192, sizes: '192x192', type: 'image/png' },
+          { src: icon512, sizes: '512x512', type: 'image/png' }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = URL.createObjectURL(blob);
+      document.head.appendChild(link);
+
+      if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
+        document.getElementById('btn-install-pwa')?.classList.add('hidden');
+      }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      appState.deferredPrompt = e;
+    });
+
+    function triggerInstallPWA() {
+      if (appState.deferredPrompt) {
+        appState.deferredPrompt.prompt();
+        appState.deferredPrompt.userChoice.finally(() => appState.deferredPrompt = null);
+      } else {
+        document.getElementById('modal-ios-pwa').classList.remove('hidden');
+      }
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => showToast('Tela cheia não suportada'));
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      setupDynamicPWA();
+      renderOnboardingEmojis();
+      initCodeBoxes();
+      initCaughtSliderSpring();
+      initMqtt();
+
+      setTimeout(() => {
+        moveGooey('dock-pill', 'dock-trail', document.querySelectorAll('.dock-item')[0]);
+        moveGooey('prof-pill', 'prof-trail', document.querySelectorAll('.prof-tab')[0]);
+        moveGooey('rk-pill', 'rk-trail', document.querySelectorAll('.rk-tab')[0]);
+        moveGooey('mode-pill', 'mode-trail', document.querySelectorAll('.mode-btn')[0]);
+        moveGooey('preset-pill', 'preset-trail', document.querySelectorAll('.preset-btn')[1]);
+        moveGooey('maptype-pill', 'maptype-trail', document.querySelectorAll('.maptype-btn')[0]);
+        moveGooey('chat-pill', 'chat-trail', document.querySelectorAll('.chat-tab')[0]);
+        moveGooey('pg-pill', 'pg-trail', document.querySelectorAll('.pg-tab')[0]);
+      }, 80);
+
+      if (!appState.profile.name) {
+        document.getElementById('screen-onboarding').classList.remove('hidden');
+      } else {
+        upsertKnownPlayer(getMyPublicSummary());
+        renderProfile();
+        renderRankings();
+      }
+
+      const sala = new URLSearchParams(window.location.search).get('sala');
+      if (sala && sala.length === 3 && appState.profile.name) {
+        joinRoom(sala.toUpperCase());
+      }
+    });
+
+    // ==================================================================
+    // 3. REAL GOOEY METABALL STRETCH HELPER (ALL MENUS)
+    // ==================================================================
+    function moveGooey(pillId, trailId, targetBtn, customBg = null) {
+      const pill = document.getElementById(pillId);
+      const trail = document.getElementById(trailId);
+      if (!pill || !targetBtn) return;
+      const left = targetBtn.offsetLeft;
+      const width = targetBtn.offsetWidth;
+      pill.classList.add('stretching');
+      pill.style.left = left + 'px';
+      pill.style.width = width + 'px';
+      if (customBg) pill.style.background = customBg;
+      if (trail) {
+        trail.style.left = left + 'px';
+        trail.style.width = width + 'px';
+        if (customBg) trail.style.background = customBg;
+      }
+      clearTimeout(pill._stretchTimer);
+      pill._stretchTimer = setTimeout(() => pill.classList.remove('stretching'), 220);
+    }
+
+    // ==================================================================
+    // 4. MQTT + BACKGROUND KEEP-ALIVE & NOTIFICATIONS
+    // ==================================================================
+    function initMqtt() {
+      try {
+        const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+          clientId: 'rastro_' + appState.profile.id + '_' + Math.floor(Math.random() * 9999),
+          clean: true,
+          reconnectPeriod: 2000,
+          keepalive: 25
+        });
+        appState.mqtt = client;
+        client.on('connect', () => {
+          setNetStatus(true, 'Online');
+          if (appState.room.code) {
+            client.subscribe(`rastro/v2/sala/${appState.room.code}/#`);
+            publishPlayerPresence();
+          }
+        });
+        client.on('offline', () => setNetStatus(false, 'Reconectando'));
+        client.on('message', handleMqttMessage);
+      } catch (e) {
+        setNetStatus(false, 'Offline');
+      }
+    }
+
+    function setNetStatus(ok, label) {
+      const dot = document.getElementById('net-dot');
+      const lbl = document.getElementById('net-label');
+      if (dot) dot.className = `w-2 h-2 rounded-full ${ok ? 'bg-[#00E5A3]' : 'bg-[#FFB703]'}`;
+      if (lbl) lbl.textContent = label;
+    }
+
+    // Background Keep-Alive: Silent Audio Loop + Wake Lock + Reconnect
+    function startBackgroundKeepAlive() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      acquireWakeLock();
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (!appState.game.keepAliveOsc) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.frequency.value = 180;
+          gain.gain.value = 0.00001; // Virtually silent keep-alive
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          appState.game.keepAliveOsc = osc;
+        }
+      } catch (e) {}
+    }
+
+    function stopBackgroundKeepAlive() {
+      if (appState.game.wakeLock) { appState.game.wakeLock.release().catch(() => {}); appState.game.wakeLock = null; }
+      if (appState.game.keepAliveOsc) { try { appState.game.keepAliveOsc.stop(); } catch (e) {} appState.game.keepAliveOsc = null; }
+    }
+
+    function acquireWakeLock() {
+      if ('wakeLock' in navigator && appState.room.status === 'playing') {
+        navigator.wakeLock.request('screen').then(wl => appState.game.wakeLock = wl).catch(() => {});
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        acquireWakeLock();
+        if (appState.mqtt && !appState.mqtt.connected) appState.mqtt.reconnect();
+        if (appState.room.status === 'playing') {
+          forceSingleGPSFix();
+          if (liveMap) setTimeout(() => { liveMap.invalidateSize(); ensureMyGPSMarker(); }, 200);
+        }
+      }
+    });
+    window.addEventListener('online', () => { if (appState.mqtt) appState.mqtt.reconnect(); });
+    window.addEventListener('pageshow', () => { if (appState.room.status === 'playing') acquireWakeLock(); });
+
+    function sendBgNotify(title, body) {
+      vibrate([40, 30, 40]);
+      if (document.visibilityState !== 'visible' && 'Notification' in window && Notification.permission === 'granted') {
+        try { new Notification(title, { body }); } catch (e) {}
+      }
+    }
+
+    // ==================================================================
+    // 5. UI HELPERS (TOAST, AUDIO, TABS, THEME)
+    // ==================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('ios-toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function vibrate(p = 15) { if (navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
+
+    function beep(freq = 600, dur = 0.08) {
+      vibrate(14);
+      if (appState.silent) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function switchTab(idx) {
+      beep(460 + idx * 50, 0.05);
+      appState.activeTab = idx;
+      ['tab-play', 'tab-profile', 'tab-ranking'].forEach((id, i) => {
+        document.getElementById(id).classList.toggle('hidden', i !== idx);
+      });
+      const btns = document.querySelectorAll('.dock-item');
+      btns.forEach((btn, i) => {
+        btn.classList.toggle('text-[#04130E]', i === idx);
+        btn.classList.toggle('text-[var(--muted)]', i !== idx);
+      });
+      moveGooey('dock-pill', 'dock-trail', btns[idx]);
+      if (idx === 1) setTimeout(() => moveGooey('prof-pill', 'prof-trail', document.querySelectorAll('.prof-tab')[0]), 50);
+      if (idx === 2) { renderRankings(); setTimeout(() => moveGooey('rk-pill', 'rk-trail', document.querySelectorAll('.rk-tab')[appState.rankingFilter === 'month' ? 0 : 1]), 50); }
+    }
+
+    function switchProfileSubtab(idx) {
+      beep(520, 0.04);
+      document.getElementById('prof-pane-stats').classList.toggle('hidden', idx !== 0);
+      document.getElementById('prof-pane-medals').classList.toggle('hidden', idx !== 1);
+      const btns = document.querySelectorAll('.prof-tab');
+      btns.forEach((b, i) => {
+        b.classList.toggle('text-[#04130E]', i === idx);
+        b.classList.toggle('text-[var(--muted)]', i !== idx);
+      });
+      moveGooey('prof-pill', 'prof-trail', btns[idx]);
+    }
+
+    function toggleTheme() { document.documentElement.classList.toggle('dark'); beep(620, 0.05); }
+    function toggleSilent() {
+      appState.silent = !appState.silent;
+      document.getElementById('ico-sound-on').classList.toggle('hidden', appState.silent);
+      document.getElementById('ico-sound-off').classList.toggle('hidden', !appState.silent);
+      showToast(appState.silent ? 'Modo Silencioso (só vibração)' : 'Som ativado');
+    }
+
+    // ==================================================================
+    // 6. ONBOARDING, PROFILE & MEDALS
+    // ==================================================================
+    function renderOnboardingEmojis() {
+      document.getElementById('onb-emoji-grid').innerHTML = EMOJIS.map(e => `
+        <button onclick="selectOnbEmoji('${e}')" class="tap h-12 rounded-2xl surface flex items-center justify-center text-2xl">${e}</button>
+      `).join('');
+    }
+    function selectOnbEmoji(e) { appState.profile.avatar = e; document.getElementById('onb-avatar-preview').innerHTML = e; beep(540, 0.04); }
+
+    function handleAvatarUpload(ev, target) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = 128; c.height = 128;
+          const ctx = c.getContext('2d');
+          const min = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width - min)/2, (img.height - min)/2, min, min, 0, 0, 128, 128);
+          appState.profile.avatar = c.toDataURL('image/jpeg', 0.72);
+          if (target === 'onb') renderAvatarInto('onb-avatar-preview', appState.profile.avatar);
+          else saveProfile();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderAvatarInto(elId, avatar) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.innerHTML = avatar?.startsWith('data:image') ? `<img src="${avatar}" class="w-full h-full object-cover" />` : (avatar || '⚡');
+    }
+
+    function avatarHtml(avatar) {
+      return avatar?.startsWith('data:image') ? `<img src="${avatar}" class="w-full h-full object-cover" />` : (avatar || '⚡');
+    }
+
+    function completeOnboarding() {
+      const name = document.getElementById('onb-name-input').value.trim();
+      if (!name) { showToast('Digite seu nome'); return; }
+      appState.profile.name = name;
+      saveProfile();
+      document.getElementById('screen-onboarding').classList.add('hidden');
+      const sala = new URLSearchParams(window.location.search).get('sala');
+      if (sala && sala.length === 3) joinRoom(sala.toUpperCase());
+    }
+
+    function updateProfileName(val) {
+      if (!val.trim()) return;
+      appState.profile.name = val.trim();
+      saveProfile();
+      showToast('Perfil atualizado');
+    }
+
+    function toggleUnit() { appState.profile.unit = appState.profile.unit === 'km' ? 'mi' : 'km'; saveProfile(); }
+
+    function renderProfile() {
+      const p = appState.profile;
+      renderAvatarInto('home-avatar', p.avatar);
+      renderAvatarInto('prof-avatar', p.avatar);
+      document.getElementById('home-name').textContent = p.name || 'Jogador';
+      document.getElementById('prof-name-input').value = p.name || '';
+      document.getElementById('btn-unit').textContent = p.unit;
+      document.getElementById('stat-games').textContent = p.stats.games;
+      document.getElementById('stat-wins').textContent = p.stats.wins;
+      document.getElementById('stat-dist').textContent = p.unit === 'mi' ? (p.stats.distM / 1609.34).toFixed(1) : (p.stats.distM / 1000).toFixed(1);
+      document.getElementById('stat-dist-unit').textContent = p.unit;
+      document.getElementById('stat-captures').textContent = p.stats.captures;
+      document.getElementById('stat-points').textContent = p.stats.points;
+
+      const unlockedIds = Object.keys(p.unlocked || {});
+      document.getElementById('ach-count').textContent = `${unlockedIds.length}/${ACHIEVEMENTS.length}`;
+
+      document.getElementById('achievements-grid').innerHTML = ACHIEVEMENTS.map(a => {
+        const done = !!p.unlocked[a.id];
+        return `
+          <button onclick="openMedalModal('${a.id}')" class="tap surface rounded-[24px] p-3 flex flex-col items-center gap-2">
+            <div class="w-16 h-16 rounded-full flex items-center justify-center ${done ? 'medal-ring text-[#04130E]' : 'medal-locked text-[var(--muted)]'}">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">${a.svg}</svg>
+            </div>
+            <span class="text-[11px] font-black leading-tight text-center ${done ? '' : 'text-[var(--muted)]'}">${a.title}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function openMedalModal(id) {
+      const a = ACHIEVEMENTS.find(x => x.id === id);
+      if (!a) return;
+      const p = appState.profile;
+      const val = Math.min(a.target, Math.floor(p.stats[a.key] || 0));
+      const pct = Math.min(100, Math.round((val / a.target) * 100));
+      const ts = p.unlocked[a.id];
+
+      const ico = document.getElementById('md-icon');
+      ico.className = `w-24 h-24 mx-auto rounded-full flex items-center justify-center ${ts ? 'medal-ring text-[#04130E]' : 'medal-locked text-[var(--muted)]'}`;
+      ico.innerHTML = `<svg class="w-12 h-12" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">${a.svg}</svg>`;
+      document.getElementById('md-title').textContent = a.title;
+      document.getElementById('md-desc').textContent = a.desc;
+      document.getElementById('md-cat').textContent = a.cat;
+      document.getElementById('md-prog').textContent = `${val} / ${a.target}`;
+      document.getElementById('md-bar').style.width = `${pct}%`;
+      document.getElementById('md-date').textContent = ts ? `Desbloqueada em ${new Date(ts).toLocaleDateString('pt-BR')}` : 'Bloqueada';
+      document.getElementById('modal-medal').classList.remove('hidden');
+    }
+    function closeMedalModal() { document.getElementById('modal-medal').classList.add('hidden'); }
+
+    function checkAchievements() {
+      const p = appState.profile;
+      ACHIEVEMENTS.forEach(a => {
+        if (!p.unlocked[a.id] && (p.stats[a.key] || 0) >= a.target) {
+          p.unlocked[a.id] = Date.now();
+          showToast(`Medalha desbloqueada: ${a.title}`);
+          vibrate([30, 40, 60]);
+        }
+      });
+    }
+
+    // ==================================================================
+    // 7. JOIN SHEET, 3-CHAR CODE & CAMERA QR SCANNER
+    // ==================================================================
+    function openJoinSheet() {
+      document.getElementById('sheet-join').classList.remove('hidden-sheet');
+      setTimeout(() => document.querySelector('.code-box')?.focus(), 300);
+    }
+    function closeJoinSheet() { document.getElementById('sheet-join').classList.add('hidden-sheet'); }
+
+    function initCodeBoxes() {
+      const boxes = [...document.querySelectorAll('.code-box')];
+      boxes.forEach((b, i) => {
+        b.addEventListener('input', () => {
+          b.value = b.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (b.value && i < 2) boxes[i + 1].focus();
+        });
+        b.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace' && !b.value && i > 0) boxes[i - 1].focus();
+        });
+      });
+    }
+
+    function submitJoinCode() {
+      const code = [...document.querySelectorAll('.code-box')].map(b => b.value).join('').toUpperCase();
+      if (code.length !== 3) { showToast('Digite os 3 caracteres'); return; }
+      closeJoinSheet();
+      joinRoom(code);
+    }
+
+    async function openQrScanner() {
+      const modal = document.getElementById('modal-qr-scanner');
+      const video = document.getElementById('qr-video');
+      modal.classList.remove('hidden');
+      try {
+        qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = qrStream;
+        await video.play();
+        scanQrLoop();
+      } catch (e) {
+        closeQrScanner();
+        showToast('Permita o acesso à câmera');
+      }
+    }
+
+    function closeQrScanner() {
+      cancelAnimationFrame(qrRaf);
+      if (qrStream) { qrStream.getTracks().forEach(t => t.stop()); qrStream = null; }
+      document.getElementById('modal-qr-scanner').classList.add('hidden');
+    }
+
+    async function scanQrLoop() {
+      const video = document.getElementById('qr-video');
+      const canvas = document.getElementById('qr-scan-canvas');
+      if (!video || video.readyState !== 4) { qrRaf = requestAnimationFrame(scanQrLoop); return; }
+
+      let decoded = null;
+      if ('BarcodeDetector' in window) {
+        try {
+          const bd = new BarcodeDetector({ formats: ['qr_code'] });
+          const res = await bd.detect(video);
+          if (res.length) decoded = res[0].rawValue;
+        } catch (e) {}
+      }
+      if (!decoded && window.jsQR) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const qr = jsQR(imgData.data, canvas.width, canvas.height);
+        if (qr) decoded = qr.data;
+      }
+
+      if (decoded) {
+        let code = '';
+        const m = decoded.match(/sala=([A-Z0-9]{3})/i);
+        if (m) code = m[1].toUpperCase();
+        else if (/^[A-Z0-9]{3}$/i.test(decoded.trim())) code = decoded.trim().toUpperCase();
+
+        if (code) {
+          closeQrScanner();
+          closeJoinSheet();
+          joinRoom(code);
+          return;
+        }
+      }
+      qrRaf = requestAnimationFrame(scanQrLoop);
+    }
+
+    // ==================================================================
+    // 8. ROOM CREATION, AUTHORITATIVE HOST ROLES & MQTT SYNC
+    // ==================================================================
+    function createRoom() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      appState.room.hostId = appState.profile.id;
+      appState.room.stateVersion = 1;
+      appState.room.players = {};
+      appState.room.roles = { [appState.profile.id]: 'runner' };
+      joinRoom(code, true);
+    }
+
+    function joinRoom(code, isHost = false) {
+      beep(600, 0.06);
+      startBackgroundKeepAlive();
+      appState.room.code = code;
+      appState.room.status = 'lobby';
+      if (isHost) appState.room.hostId = appState.profile.id;
+
+      appState.room.players[appState.profile.id] = {
+        id: appState.profile.id,
+        name: appState.profile.name,
+        avatar: appState.profile.avatar,
+        alive: true,
+        pos: appState.gps.pos,
+        lastPingPos: null,
+        lastPingTs: 0,
+        exposed: false,
+        caughtByName: null,
+        roundDistM: 0,
+        survivedSec: 0,
+        summary: getMyPublicSummary()
+      };
+
+      document.getElementById('lobby-code').textContent = code;
+      document.getElementById('screen-lobby').classList.remove('hidden-sheet');
+
+      if (appState.mqtt) appState.mqtt.subscribe(`rastro/v2/sala/${code}/#`);
+      publishPlayerPresence();
+      if (isHost) publishRoomMeta();
+      renderLobby();
+    }
+
+    function leaveRoom() {
+      stopBackgroundKeepAlive();
+      if (appState.mqtt && appState.room.code) appState.mqtt.unsubscribe(`rastro/v2/sala/${appState.room.code}/#`);
+      appState.room.code = null;
+      document.getElementById('screen-lobby').classList.add('hidden-sheet');
+    }
+
+    function getPlayerRole(uid) {
+      return appState.room.roles[uid] || (appState.room.mode === 'ctf' ? 'blue' : 'runner');
+    }
+
+    function publishRoomMeta() {
+      const code = appState.room.code;
+      if (!code || appState.room.hostId !== appState.profile.id || !appState.mqtt?.connected) return;
+      appState.room.stateVersion++;
+      const payload = {
+        hostId: appState.room.hostId,
+        stateVersion: appState.room.stateVersion,
+        status: appState.room.status,
+        mode: appState.room.mode,
+        roles: appState.room.roles,
+        rules: appState.room.rules,
+        startedAt: appState.room.startedAt,
+        infiltratorId: appState.room.infiltratorId,
+        flags: appState.room.flags,
+        winnerTeam: appState.room.winnerTeam,
+        winnerText: appState.room.winnerText,
+        roundCaptures: appState.room.roundCaptures
+      };
+      appState.mqtt.publish(`rastro/v2/sala/${code}/meta`, JSON.stringify(payload), { retain: true });
+    }
+
+    // Guests NEVER send or overwrite their role in presence!
+    function publishPlayerPresence() {
+      const code = appState.room.code;
+      const me = appState.room.players[appState.profile.id];
+      if (!code || !me || !appState.mqtt?.connected) return;
+      const { role, ...safePlayer } = me;
+      safePlayer.summary = getMyPublicSummary();
+      appState.mqtt.publish(`rastro/v2/sala/${code}/player/${me.id}`, JSON.stringify(safePlayer), { retain: true });
+    }
+
+    function publishEvent(type, data = {}) {
+      const code = appState.room.code;
+      if (!code || !appState.mqtt?.connected) return;
+      appState.mqtt.publish(`rastro/v2/sala/${code}/event`, JSON.stringify({ type, sender: appState.profile.id, ts: Date.now(), ...data }));
+    }
+
+    function handleMqttMessage(topic, message) {
+      try {
+        const data = JSON.parse(message.toString());
+        if (topic.endsWith('/meta')) {
+          if (data.stateVersion && data.stateVersion < appState.room.stateVersion && appState.room.hostId === appState.profile.id) return;
+          const prevStatus = appState.room.status;
+          appState.room.hostId = data.hostId || appState.room.hostId;
+          appState.room.stateVersion = data.stateVersion || appState.room.stateVersion;
+          appState.room.mode = data.mode || appState.room.mode;
+          if (data.roles) appState.room.roles = data.roles;
+          if (data.rules) appState.room.rules = data.rules;
+          if (data.flags) appState.room.flags = data.flags;
+          if (data.startedAt) appState.room.startedAt = data.startedAt;
+          if (data.infiltratorId) appState.room.infiltratorId = data.infiltratorId;
+          if (data.roundCaptures) appState.room.roundCaptures = data.roundCaptures;
+          if (data.winnerTeam) appState.room.winnerTeam = data.winnerTeam;
+          if (data.winnerText) appState.room.winnerText = data.winnerText;
+          if (data.status) appState.room.status = data.status;
+
+          renderLobby();
+          if (appState.room.status === 'playing') { updateGameHudRole(); renderMiniMenu(); renderOtherPlayersOnMap(); }
+          if (prevStatus !== 'playing' && appState.room.status === 'playing') enterLiveGame();
+          if (prevStatus === 'playing' && appState.room.status === 'ended') enterPostGame();
+          if (prevStatus === 'ended' && appState.room.status === 'lobby') returnToLobbyForNewRound();
+        } else if (topic.includes('/player/')) {
+          appState.room.players[data.id] = { ...(appState.room.players[data.id] || {}), ...data };
+          if (data.summary) upsertKnownPlayer(data.summary);
+          // Host assigns default role to newly joined player
+          if (appState.room.hostId === appState.profile.id && !appState.room.roles[data.id]) {
+            appState.room.roles[data.id] = appState.room.mode === 'ctf' ? 'blue' : 'runner';
+            publishRoomMeta();
+          }
+          renderLobby();
+          if (appState.room.status === 'playing') { renderOtherPlayersOnMap(); renderMiniMenu(); }
+        } else if (topic.endsWith('/event')) {
+          handleRoomEvent(data);
+        }
+      } catch (e) {}
+    }
+
+    function handleRoomEvent(ev) {
+      if (ev.type === 'ping') {
+        beep(820, 0.12);
+        sendBgNotify('RASTRO • Ping', 'Nova localização dos fugitivos no mapa!');
+        showToast('Ping atualizado');
+        Object.values(appState.room.players).forEach(p => {
+          if (getPlayerRole(p.id) === 'runner' && p.alive && p.pos) {
+            p.lastPingPos = p.pos.slice();
+            p.lastPingTs = Date.now();
+          }
+        });
+        renderOtherPlayersOnMap();
+      } else if (ev.type === 'capture') {
+        const victim = appState.room.players[ev.victimId];
+        if (victim) {
+          victim.caughtByName = ev.caughtByName;
+          if (appState.room.mode === 'infection') {
+            if (appState.room.hostId === appState.profile.id) {
+              appState.room.roles[ev.victimId] = 'hunter';
+              publishRoomMeta();
+            }
+          } else {
+            victim.alive = false;
+          }
+        }
+        if (ev.caughtById) {
+          appState.room.roundCaptures[ev.caughtById] = (appState.room.roundCaptures[ev.caughtById] || 0) + 1;
+          if (ev.caughtById === appState.profile.id) {
+            showToast(`Você pegou ${victim?.name || 'um fugitivo'}! (+75 pts)`);
+            vibrate([50, 30, 80]);
+          }
+        }
+        sendBgNotify('RASTRO • Captura', `${victim?.name || 'Fugitivo'} foi pego por ${ev.caughtByName}!`);
+        renderMiniMenu();
+        renderOtherPlayersOnMap();
+      } else if (ev.type === 'chat') {
+        const myRole = getPlayerRole(appState.profile.id);
+        if (ev.channel === 'team' && ev.team !== myRole) return;
+        appState.chat.messages.push(ev);
+        if (!appState.chat.open && ev.sender !== appState.profile.id) {
+          appState.chat.unread++;
+          updateChatBadge();
+          beep(700, 0.06);
+          sendBgNotify(ev.channel === 'general' ? 'Chat Geral' : 'Chat do Time', `${ev.senderName}: ${ev.text || (ev.photo ? '📷 Foto' : '🎙️ Áudio')}`);
+        }
+        renderChatMessages();
+      } else if (ev.type === 'chaos') {
+        showToast(`CAOS: ${ev.text}`);
+        sendBgNotify('RASTRO • Modo Caos', ev.text);
+      } else if (ev.type === 'new_round') {
+        returnToLobbyForNewRound();
+      }
+    }
+
+    // ==================================================================
+    // 9. LOBBY UI (HOST vs GUEST THEME) & RULES
+    // ==================================================================
+    function renderLobby() {
+      const isHost = appState.room.hostId === appState.profile.id;
+      const badge = document.getElementById('lobby-role-badge');
+      const hero = document.getElementById('lobby-hero-card');
+
+      if (isHost) {
+        badge.className = 'px-4 py-1.5 rounded-full text-xs font-black tracking-wider flex items-center gap-1.5 bg-[#FFB703]/20 text-[#FFB703] border border-[#FFB703]/45';
+        badge.innerHTML = '<span>👑</span><span>ANFITRIÃO</span>';
+        hero.className = 'surface rounded-[28px] p-5 text-center mb-4 border-2 border-[#FFB703]/55';
+      } else {
+        badge.className = 'px-4 py-1.5 rounded-full text-xs font-black tracking-wider flex items-center gap-1.5 bg-[#3B82F6]/20 text-[#3B82F6] border border-[#3B82F6]/45';
+        badge.innerHTML = '<span>🎧</span><span>CONVIDADO</span>';
+        hero.className = 'surface rounded-[28px] p-5 text-center mb-4 border-2 border-[#3B82F6]/45';
+      }
+
+      document.getElementById('lobby-host-cta').classList.toggle('hidden', !isHost);
+      document.getElementById('lobby-guest-cta').classList.toggle('hidden', isHost);
+      document.getElementById('btn-randomize').classList.toggle('hidden', !isHost);
+      document.getElementById('lobby-mode-bar').classList.toggle('pointer-events-none', !isHost);
+      document.getElementById('lobby-mode-bar').classList.toggle('opacity-75', !isHost);
+
+      const modeOrder = ['classic', 'infection', 'ctf', 'infiltrator'];
+      const modeIdx = Math.max(0, modeOrder.indexOf(appState.room.mode));
+      const modeBtns = document.querySelectorAll('.mode-btn');
+      modeBtns.forEach((b, i) => {
+        b.classList.toggle('text-[#04130E]', i === modeIdx);
+        b.classList.toggle('text-[var(--muted)]', i !== modeIdx);
+      });
+      moveGooey('mode-pill', 'mode-trail', modeBtns[modeIdx]);
+
+      const list = Object.values(appState.room.players);
+      document.getElementById('lobby-count').textContent = list.length;
+      document.getElementById('lobby-players').innerHTML = list.map(p => {
+        const role = getPlayerRole(p.id);
+        const roleLabel = role === 'hunter' ? 'Caçador' : role === 'runner' ? 'Fugitivo' : role === 'blue' ? 'Azul' : 'Vermelho';
+        const roleColor = (role === 'hunter' || role === 'red') ? 'text-[#FF4D6D]' : 'text-[#3B82F6]';
+        return `
+          <div ${isHost ? `onclick="hostTogglePlayerRole('${p.id}')"` : ''} class="p-4 flex items-center justify-between ${isHost ? 'cursor-pointer active:bg-[var(--surface-2)]' : ''}">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full surface-2 flex items-center justify-center text-lg overflow-hidden">${avatarHtml(p.avatar)}</div>
+              <div>
+                <div class="text-sm font-extrabold">${p.name} ${p.id === appState.room.hostId ? '👑' : ''}</div>
+                <div class="text-[11px] font-semibold text-[var(--muted)]">${isHost ? 'Toque para trocar papel' : 'Conectado'}</div>
+              </div>
+            </div>
+            <span class="text-xs font-black uppercase ${roleColor}">${roleLabel}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Exclusively Host changes roles
+    function hostTogglePlayerRole(uid) {
+      if (appState.room.hostId !== appState.profile.id) return;
+      const cur = getPlayerRole(uid);
+      appState.room.roles[uid] = appState.room.mode === 'ctf'
+        ? (cur === 'blue' ? 'red' : 'blue')
+        : (cur === 'runner' ? 'hunter' : 'runner');
+      beep(540, 0.04);
+      publishRoomMeta();
+      renderLobby();
+    }
+
+    function setRoomMode(mode, idx) {
+      if (appState.room.hostId !== appState.profile.id) return;
+      appState.room.mode = mode;
+      Object.keys(appState.room.players).forEach((uid, i) => {
+        appState.room.roles[uid] = mode === 'ctf' ? (i % 2 === 0 ? 'blue' : 'red') : (i === 0 ? 'runner' : 'hunter');
+      });
+      publishRoomMeta();
+      renderLobby();
+    }
+
+    function randomizeTeams() {
+      if (appState.room.hostId !== appState.profile.id) return;
+      const ids = Object.keys(appState.room.players).sort(() => Math.random() - 0.5);
+      ids.forEach((uid, i) => {
+        appState.room.roles[uid] = appState.room.mode === 'ctf' ? (i % 2 === 0 ? 'blue' : 'red') : (i === 0 ? 'hunter' : 'runner');
+      });
+      beep(660, 0.06);
+      publishRoomMeta();
+      renderLobby();
+    }
+
+    function getRoomLink() { return `${window.location.origin}${window.location.pathname}?sala=${appState.room.code}`; }
+    function copyRoomLink() {
+      const ta = document.createElement('textarea');
+      ta.value = getRoomLink();
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      showToast('Link copiado');
+    }
+    function shareRoomLink() {
+      if (navigator.share) navigator.share({ title: 'RASTRO', text: `Entre na sala ${appState.room.code}`, url: getRoomLink() }).catch(() => {});
+      else copyRoomLink();
+    }
+    function openQrModal() {
+      document.getElementById('qr-code-text').textContent = appState.room.code;
+      const box = document.getElementById('qr-container');
+      box.innerHTML = '';
+      new QRCode(box, { text: getRoomLink(), width: 190, height: 190 });
+      document.getElementById('modal-qr').classList.remove('hidden');
+    }
+    function closeQrModal() { document.getElementById('modal-qr').classList.add('hidden'); }
+
+    function openRulesSheet() {
+      const isHost = appState.room.hostId === appState.profile.id;
+      document.getElementById('rules-readonly-banner').classList.toggle('hidden', isHost);
+      document.getElementById('rules-content-wrap').classList.toggle('pointer-events-none', !isHost);
+      document.getElementById('rules-content-wrap').classList.toggle('opacity-80', !isHost);
+      document.getElementById('sheet-rules').classList.remove('hidden-sheet');
+      setTimeout(initZoneEditorMap, 350);
+    }
+    function closeRulesSheet() {
+      if (appState.room.hostId === appState.profile.id) publishRoomMeta();
+      document.getElementById('sheet-rules').classList.add('hidden-sheet');
+    }
+
+    function initZoneEditorMap() {
+      if (zoneEditorMap) { zoneEditorMap.invalidateSize(); return; }
+      const c = appState.gps.pos || appState.room.rules.center;
+      zoneEditorMap = L.map('zone-editor-map', { zoomControl: false }).setView(c, 15);
+      L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20 }).addTo(zoneEditorMap);
+      zoneCircleEditor = L.circle(c, { radius: appState.room.rules.zoneRadiusM || 500, color: '#00E5A3', weight: 2.5, fillOpacity: 0.14 }).addTo(zoneEditorMap);
+      zoneEditorMap.on('click', (e) => {
+        if (appState.room.hostId !== appState.profile.id) return;
+        appState.room.rules.center = [e.latlng.lat, e.latlng.lng];
+        zoneCircleEditor.setLatLng(appState.room.rules.center);
+      });
+    }
+    function centerZoneOnMe() {
+      navigator.geolocation?.getCurrentPosition(pos => {
+        const c = [pos.coords.latitude, pos.coords.longitude];
+        appState.room.rules.center = c;
+        if (zoneEditorMap) { zoneEditorMap.setView(c, 16); zoneCircleEditor.setLatLng(c); }
+      });
+    }
+    function applyPreset(p, idx) {
+      if (appState.room.hostId !== appState.profile.id) return;
+      const r = appState.room.rules;
+      if (p === 'quick') { r.durationMin = 10; r.headStartSec = 30; r.pingMin = 1; r.zoneRadiusM = 300; }
+      if (p === 'standard') { r.durationMin = 20; r.headStartSec = 60; r.pingMin = 2; r.zoneRadiusM = 500; }
+      if (p === 'park') { r.durationMin = 40; r.headStartSec = 120; r.pingMin = 3; r.zoneRadiusM = 1200; }
+      document.getElementById('rng-dur').value = r.durationMin;
+      document.getElementById('rng-head').value = r.headStartSec;
+      document.getElementById('rng-ping').value = r.pingMin;
+      document.getElementById('rng-zone').value = r.zoneRadiusM;
+      const btns = document.querySelectorAll('.preset-btn');
+      btns.forEach((b, i) => { b.classList.toggle('text-[#04130E]', i === idx); b.classList.toggle('text-[var(--muted)]', i !== idx); });
+      moveGooey('preset-pill', 'preset-trail', btns[idx]);
+      syncRulesUI();
+    }
+    function syncRulesUI() {
+      const r = appState.room.rules;
+      r.durationMin = +document.getElementById('rng-dur').value;
+      r.headStartSec = +document.getElementById('rng-head').value;
+      r.pingMin = +document.getElementById('rng-ping').value;
+      r.zoneRadiusM = +document.getElementById('rng-zone').value;
+      document.getElementById('lbl-dur').textContent = `${r.durationMin} min`;
+      document.getElementById('lbl-head').textContent = `${r.headStartSec} seg`;
+      document.getElementById('lbl-ping').textContent = r.pingMin === 0 ? 'Sem Ping' : `${r.pingMin} min`;
+      document.getElementById('lbl-zone').textContent = r.zoneRadiusM === 0 ? 'Desligada' : `${r.zoneRadiusM} m`;
+      if (zoneCircleEditor) zoneCircleEditor.setRadius(r.zoneRadiusM);
+    }
+    function toggleRuleFlag(key) {
+      if (appState.room.hostId !== appState.profile.id) return;
+      appState.room.rules[key] = !appState.room.rules[key];
+      const btn = document.getElementById(`tgl-${key}`);
+      btn.classList.toggle('bg-[#00E5A3]', appState.room.rules[key]);
+      btn.classList.toggle('justify-end', appState.room.rules[key]);
+      btn.classList.toggle('bg-[var(--surface-2)]', !appState.room.rules[key]);
+    }
+
+    // ==================================================================
+    // 10. LIVE GAME + FIXED SELF GPS MARKER + NEW PING + OUT-OF-ZONE FIX
+    // ==================================================================
+    function hostStartGame() {
+      appState.room.status = 'playing';
+      appState.room.startedAt = Date.now();
+      appState.room.roundCaptures = {};
+      if (appState.room.mode === 'infiltrator') {
+        const ids = Object.keys(appState.room.players);
+        appState.room.infiltratorId = ids[Math.floor(Math.random() * ids.length)];
+      }
+      publishRoomMeta();
+      enterLiveGame();
+    }
+
+    function enterLiveGame() {
+      startBackgroundKeepAlive();
+      document.getElementById('screen-lobby').classList.add('hidden-sheet');
+      document.getElementById('screen-postgame').classList.add('hidden-sheet');
+      document.getElementById('screen-game').classList.remove('hidden');
+      document.getElementById('btn-end-match').classList.toggle('hidden', appState.room.hostId !== appState.profile.id);
+      document.getElementById('btn-vote-act').classList.toggle('hidden', appState.room.mode !== 'infiltrator');
+      document.getElementById('btn-ctf-act').classList.toggle('hidden', appState.room.mode !== 'ctf');
+
+      appState.gps.path = [];
+      appState.gps.distanceM = 0;
+      appState.game.outOfZoneSince = null;
+      appState.game.replayFrames = [];
+      appState.chat.messages = [];
+      appState.chat.unread = 0;
+      updateChatBadge();
+
+      const me = appState.room.players[appState.profile.id];
+      if (me) { me.alive = true; me.exposed = false; me.caughtByName = null; me.roundDistM = 0; }
+
+      initLiveMap();
+      requestRealGPS();
+      updateGameHudRole();
+      renderMiniMenu();
+
+      clearInterval(appState.game.tick);
+      appState.game.tick = setInterval(gameLoopTick, 1000);
+    }
+
+    function initLiveMap() {
+      if (liveMap) { liveMap.remove(); liveMap = null; }
+      liveLayers = { tile: null, me: null, acc: null, zone: null, others: {}, pings: {} };
+      const center = appState.gps.pos || appState.room.rules.center;
+      liveMap = L.map('live-map', { zoomControl: false }).setView(center, 17);
+      setLiveMapTile();
+
+      if (appState.room.rules.zoneRadiusM > 0) {
+        liveLayers.zone = L.circle(appState.room.rules.center, {
+          radius: appState.room.rules.zoneRadiusM,
+          color: '#00E5A3',
+          weight: 2.5,
+          fillColor: '#00E5A3',
+          fillOpacity: 0.08
+        }).addTo(liveMap);
+      }
+      ensureMyGPSMarker();
+      setTimeout(() => { liveMap?.invalidateSize(); ensureMyGPSMarker(); }, 300);
+    }
+
+    function setLiveMapTile() {
+      if (!liveMap) return;
+      if (liveLayers.tile) liveMap.removeLayer(liveLayers.tile);
+      const url = appState.satellite
+        ? 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}'
+        : 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
+      document.getElementById('live-map').classList.toggle('map-dark-filter', !appState.satellite);
+      liveLayers.tile = L.tileLayer(url, { maxZoom: 21 }).addTo(liveMap);
+      ensureMyGPSMarker();
+    }
+
+    function setSatelliteMode(sat, idx) {
+      appState.satellite = sat;
+      const btns = document.querySelectorAll('.maptype-btn');
+      btns.forEach((b, i) => { b.classList.toggle('text-[#04130E]', i === idx); b.classList.toggle('text-white/70', i !== idx); });
+      moveGooey('maptype-pill', 'maptype-trail', btns[idx]);
+      setLiveMapTile();
+      beep(580, 0.04);
+    }
+
+    function requestRealGPS() {
+      if (!navigator.geolocation) { document.getElementById('gps-prompt').classList.remove('hidden'); return; }
+      document.getElementById('gps-prompt').classList.add('hidden');
+      if (appState.gps.watchId) navigator.geolocation.clearWatch(appState.gps.watchId);
+
+      const onPos = (pos) => {
+        const coords = [pos.coords.latitude, pos.coords.longitude];
+        const acc = pos.coords.accuracy || 15;
+        try { localStorage.setItem('rastro_last_pos', JSON.stringify(coords)); } catch (e) {}
+        if (appState.gps.pos) {
+          const d = haversine(appState.gps.pos, coords);
+          if (d >= 3 && d < 150) { appState.gps.distanceM += d; appState.gps.path.push(coords); }
+        } else {
+          appState.gps.path.push(coords);
+          if (liveMap) liveMap.setView(coords, 18);
+        }
+        appState.gps.pos = coords;
+        appState.gps.accuracy = acc;
+
+        const me = appState.room.players[appState.profile.id];
+        if (me) {
+          me.pos = coords;
+          me.roundDistM = Math.round(appState.gps.distanceM);
+          publishPlayerPresence();
+        }
+        ensureMyGPSMarker();
+      };
+
+      appState.gps.watchId = navigator.geolocation.watchPosition(
+        onPos,
+        () => document.getElementById('gps-prompt').classList.remove('hidden'),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+
+      clearInterval(appState.gps.backupTimer);
+      appState.gps.backupTimer = setInterval(forceSingleGPSFix, 5000);
+    }
+
+    function forceSingleGPSFix() {
+      if (!navigator.geolocation || appState.room.status !== 'playing') return;
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const coords = [pos.coords.latitude, pos.coords.longitude];
+        appState.gps.pos = coords;
+        appState.gps.accuracy = pos.coords.accuracy || 15;
+        const me = appState.room.players[appState.profile.id];
+        if (me) { me.pos = coords; publishPlayerPresence(); }
+        ensureMyGPSMarker();
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 });
+    }
+
+    function ensureMyGPSMarker() {
+      if (!liveMap || !appState.gps.pos) return;
+      const coords = appState.gps.pos;
+      const acc = appState.gps.accuracy || 15;
+      if (!liveLayers.acc || !liveMap.hasLayer(liveLayers.acc)) {
+        liveLayers.acc = L.circle(coords, { radius: acc, color: '#00E5A3', weight: 1, fillOpacity: 0.14 }).addTo(liveMap);
+      } else {
+        liveLayers.acc.setLatLng(coords).setRadius(acc);
+      }
+      if (!liveLayers.me || !liveMap.hasLayer(liveLayers.me)) {
+        const icon = L.divIcon({
+          className: '',
+          html: '<div class="gps-me-wrap"><div class="gps-me-pulse"></div><div class="gps-me-dot"></div></div>',
+          iconSize: [24, 24], iconAnchor: [12, 12]
+        });
+        liveLayers.me = L.marker(coords, { icon, zIndexOffset: 2000 }).addTo(liveMap);
+      } else {
+        liveLayers.me.setLatLng(coords);
+      }
+    }
+
+    function centerLiveMap() {
+      if (liveMap && appState.gps.pos) {
+        liveMap.setView(appState.gps.pos, 18, { animate: true });
+        ensureMyGPSMarker();
+      }
+    }
+
+    function updateGameHudRole() {
+      const me = appState.room.players[appState.profile.id];
+      if (!me) return;
+      const role = getPlayerRole(me.id);
+      const isHunter = role === 'hunter' || role === 'red';
+      document.getElementById('hud-role').textContent = !me.alive ? 'ESPECTADOR' : (role === 'hunter' ? 'CAÇADOR' : role === 'runner' ? 'FUGITIVO' : role === 'blue' ? 'AZUL' : 'VERMELHO');
+      document.getElementById('hud-role-dot').className = `w-2.5 h-2.5 rounded-full ${isHunter ? 'bg-[#FF4D6D]' : 'bg-[#3B82F6]'}`;
+      const showSlider = me.alive && (role === 'runner' || appState.room.mode === 'ctf');
+      document.getElementById('caught-slider').classList.toggle('hidden', !showSlider);
+      document.getElementById('hunter-pill').classList.toggle('hidden', showSlider);
+      document.getElementById('hunter-pill').textContent = !me.alive ? 'ASSISTINDO AO VIVO' : 'CAÇANDO AO VIVO';
+      document.getElementById('btn-chat').style.background = isHunter ? '#FF4D6D' : '#3B82F6';
+    }
+
+    function gameLoopTick() {
+      const r = appState.room.rules;
+      const elapsed = Math.floor((Date.now() - appState.room.startedAt) / 1000);
+      const totalSec = r.durationMin * 60;
+      const isHost = appState.room.hostId === appState.profile.id;
+      const me = appState.room.players[appState.profile.id];
+      const myRole = getPlayerRole(appState.profile.id);
+
+      // Update live ping age counters every 1s
+      updatePingCountersDOM();
+
+      if (elapsed < r.headStartSec) {
+        const rem = r.headStartSec - elapsed;
+        document.getElementById('hud-timer').textContent = `${myRole === 'hunter' ? 'AGUARDE' : 'ESCONDA'} ${rem}s`;
+        document.getElementById('hud-ping').textContent = '--:--';
+        return;
+      }
+
+      const playElapsed = elapsed - r.headStartSec;
+      const left = Math.max(0, totalSec - playElapsed);
+      document.getElementById('hud-timer').textContent = formatMMSS(left);
+      if (me && me.alive) me.survivedSec = playElapsed;
+
+      if (r.pingMin > 0) {
+        const pingInterval = r.pingMin * 60;
+        const nextPing = pingInterval - (playElapsed % pingInterval);
+        document.getElementById('hud-ping').textContent = formatMMSS(nextPing);
+        if (isHost && playElapsed > 0 && playElapsed % pingInterval === 0) publishEvent('ping');
+      } else {
+        document.getElementById('hud-ping').textContent = 'OFF';
+      }
+
+      // Zone Shrink & Out-of-Zone Penalty (STRICTLY RUNNERS ONLY, NEVER HUNTERS)
+      if (r.zoneRadiusM > 0 && liveLayers.zone) {
+        const progress = Math.min(1, playElapsed / totalSec);
+        const curRadius = Math.max(40, r.zoneRadiusM * (1 - progress * 0.75));
+        liveLayers.zone.setRadius(curRadius);
+
+        if (me && me.alive && myRole === 'runner' && appState.gps.pos) {
+          const d = haversine(appState.gps.pos, r.center);
+          if (d > curRadius) {
+            if (!appState.game.outOfZoneSince) appState.game.outOfZoneSince = Date.now();
+            const outSec = Math.floor((Date.now() - appState.game.outOfZoneSince) / 1000);
+            const remElim = Math.max(0, 120 - outSec);
+            document.getElementById('hud-zone-warn').classList.remove('hidden');
+            document.getElementById('hud-zone-warn-sub').textContent =
+              outSec < 30 ? `Visível em ${30 - outSec}s • Fora em ${remElim}s` : `EXPOSTO AO VIVO! Eliminado em ${remElim}s`;
+            if (outSec >= 30 && !me.exposed) {
+              me.exposed = true;
+              publishPlayerPresence();
+            }
+            if (outSec >= 120) {
+              appState.game.outOfZoneSince = null;
+              document.getElementById('hud-zone-warn').classList.add('hidden');
+              confirmCaughtBy(null, 'Fora da Zona');
+            }
+          } else {
+            appState.game.outOfZoneSince = null;
+            if (me.exposed) { me.exposed = false; publishPlayerPresence(); }
+            document.getElementById('hud-zone-warn').classList.add('hidden');
+          }
+        } else {
+          appState.game.outOfZoneSince = null;
+          document.getElementById('hud-zone-warn').classList.add('hidden');
+        }
+      }
+
+      if (isHost && r.chaos && playElapsed > 0 && playElapsed % 120 === 0) {
+        const evs = ['Ping Duplo', 'Silêncio Total', 'Zona Turbo', 'Alerta Falso'];
+        publishEvent('chaos', { text: evs[Math.floor(Math.random() * evs.length)] });
+      }
+
+      if (appState.gps.pos) appState.game.replayFrames.push({ pos: appState.gps.pos.slice(), ts: Date.now() });
+
+      // Check if all runners caught
+      if (isHost && appState.room.mode !== 'ctf') {
+        const aliveRunners = Object.values(appState.room.players).filter(p => getPlayerRole(p.id) === 'runner' && p.alive);
+        if (aliveRunners.length === 0 && Object.keys(appState.room.players).length > 1) {
+          hostEndGame('hunter', 'Caçadores Venceram');
+          return;
+        }
+      }
+      if (left <= 0 && isHost) hostEndGame('runner', 'Fugitivos Venceram');
+    }
+
+    function renderOtherPlayersOnMap() {
+      if (!liveMap) return;
+      const me = appState.room.players[appState.profile.id];
+      if (!me) return;
+      const myRole = getPlayerRole(me.id);
+
+      Object.values(appState.room.players).forEach(p => {
+        if (p.id === me.id) return;
+        if (liveLayers.others[p.id]) { liveMap.removeLayer(liveLayers.others[p.id]); delete liveLayers.others[p.id]; }
+        if (liveLayers.pings[p.id]) { liveMap.removeLayer(liveLayers.pings[p.id]); delete liveLayers.pings[p.id]; }
+
+        const pRole = getPlayerRole(p.id);
+        const sameTeam = pRole === myRole;
+        const isSpec = !me.alive;
+
+        if (p.pos && p.alive && (sameTeam || isSpec || (myRole === 'hunter' && p.exposed))) {
+          liveLayers.others[p.id] = L.circleMarker(p.pos, {
+            radius: 7, color: '#FFFFFF', weight: 2,
+            fillColor: (pRole === 'hunter' || pRole === 'red') ? '#FF4D6D' : '#3B82F6',
+            fillOpacity: 1
+          }).addTo(liveMap).bindTooltip(p.name);
+        } else if (myRole === 'hunter' && pRole === 'runner' && p.alive && p.lastPingPos) {
+          const icon = L.divIcon({
+            className: '',
+            html: `
+              <div class="ping-marker-box">
+                <div class="ping-avatar-ring"><div class="ping-avatar-inner">${avatarHtml(p.avatar)}</div></div>
+                <div class="ping-name-tag">${p.name}</div>
+                <div class="ping-age-tag" data-ping-ts="${p.lastPingTs}">${formatPingAge(p.lastPingTs)}</div>
+              </div>
+            `,
+            iconSize: [0, 0]
+          });
+          liveLayers.pings[p.id] = L.marker(p.lastPingPos, { icon, zIndexOffset: 1500 }).addTo(liveMap);
+        }
+      });
+    }
+
+    function formatPingAge(ts) {
+      const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+    }
+
+    function updatePingCountersDOM() {
+      document.querySelectorAll('.ping-age-tag[data-ping-ts]').forEach(el => {
+        el.textContent = formatPingAge(Number(el.dataset.pingTs));
+      });
+    }
+
+    // ==================================================================
+    // 11. MINI MENU (CAÇADORES VEEM FUGITIVOS; FUGITIVOS VEEM CAÇADORES)
+    // ==================================================================
+    function toggleMiniMenu() {
+      document.getElementById('mini-menu-panel').classList.toggle('hidden');
+      renderMiniMenu();
+    }
+
+    function renderMiniMenu() {
+      const myRole = getPlayerRole(appState.profile.id);
+      const isHunter = myRole === 'hunter' || myRole === 'red';
+      const players = Object.values(appState.room.players);
+
+      if (isHunter) {
+        document.getElementById('mini-menu-label').textContent = 'Fugitivos';
+        document.getElementById('mini-menu-title').textContent = 'FUGITIVOS NA RODADA';
+        const targets = players.filter(p => getPlayerRole(p.id) === 'runner' || !p.alive || p.caughtByName);
+        document.getElementById('mini-menu-list').innerHTML = targets.map(p => {
+          const role = getPlayerRole(p.id);
+          let st = 'SOLTO', cls = 'text-[#00E5A3]';
+          if (role === 'hunter' && p.caughtByName) { st = 'VIROU CAÇADOR'; cls = 'text-[#FFB703]'; }
+          else if (!p.alive) { st = `PEGO (${p.caughtByName || 'Zona'})`; cls = 'text-[#FF4D6D]'; }
+          else if (p.exposed) { st = 'FORA DA ZONA'; cls = 'text-[#FF4D6D]'; }
+          return `
+            <div class="flex items-center justify-between bg-white/5 rounded-2xl px-2.5 py-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-sm overflow-hidden shrink-0">${avatarHtml(p.avatar)}</div>
+                <span class="text-xs font-extrabold truncate">${p.name}</span>
+              </div>
+              <span class="text-[10px] font-black ${cls} shrink-0 ml-2">${st}</span>
+            </div>
+          `;
+        }).join('') || '<div class="text-xs text-white/50 px-1">Nenhum fugitivo</div>';
+      } else {
+        document.getElementById('mini-menu-label').textContent = 'Caçadores';
+        document.getElementById('mini-menu-title').textContent = 'CAÇADORES ATUAIS';
+        const hunters = players.filter(p => getPlayerRole(p.id) === 'hunter' || getPlayerRole(p.id) === 'red');
+        document.getElementById('mini-menu-list').innerHTML = hunters.map(p => `
+          <div class="flex items-center justify-between bg-white/5 rounded-2xl px-2.5 py-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-sm overflow-hidden shrink-0">${avatarHtml(p.avatar)}</div>
+              <span class="text-xs font-extrabold truncate">${p.name}</span>
+            </div>
+            <span class="text-[10px] font-black text-[#FF4D6D]">ATIVO</span>
+          </div>
+        `).join('') || '<div class="text-xs text-white/50 px-1">Nenhum caçador</div>';
+      }
+    }
+
+    // ==================================================================
+    // 12. SPRING PHYSICS SLIDER "FUI PEGO" + MODAL "QUEM TE PEGOU"
+    // ==================================================================
+    function initCaughtSliderSpring() {
+      const track = document.getElementById('caught-slider');
+      const thumb = document.getElementById('caught-thumb');
+      let dragging = false, startX = 0, posX = 0, velX = 0, rafId = null;
+
+      const animateSpringBack = () => {
+        const stiffness = 0.16;
+        const damping = 0.72;
+        const force = -stiffness * posX;
+        velX = (velX + force) * damping;
+        posX += velX;
+        if (Math.abs(posX) < 0.4 && Math.abs(velX) < 0.4) {
+          posX = 0; velX = 0;
+          thumb.style.transform = 'translateX(0px)';
+          rafId = null;
+          return;
+        }
+        thumb.style.transform = `translateX(${posX}px)`;
+        rafId = requestAnimationFrame(animateSpringBack);
+      };
+
+      const down = (x) => {
+        cancelAnimationFrame(rafId);
+        dragging = true;
+        startX = x - posX;
+      };
+      const move = (x) => {
+        if (!dragging) return;
+        const max = track.offsetWidth - 60;
+        posX = Math.max(0, Math.min(max, x - startX));
+        thumb.style.transform = `translateX(${posX}px)`;
+        if (posX >= max - 6) {
+          dragging = false;
+          posX = 0;
+          thumb.style.transform = 'translateX(0px)';
+          openCaughtByModal();
+        }
+      };
+      const up = () => {
+        if (!dragging) return;
+        dragging = false;
+        velX = 0;
+        rafId = requestAnimationFrame(animateSpringBack);
+      };
+
+      thumb.addEventListener('mousedown', e => down(e.clientX));
+      window.addEventListener('mousemove', e => move(e.clientX));
+      window.addEventListener('mouseup', up);
+      thumb.addEventListener('touchstart', e => down(e.touches[0].clientX));
+      window.addEventListener('touchmove', e => move(e.touches[0].clientX));
+      window.addEventListener('touchend', up);
+    }
+
+    function openCaughtByModal() {
+      const hunters = Object.values(appState.room.players).filter(p => getPlayerRole(p.id) === 'hunter' || getPlayerRole(p.id) === 'red');
+      document.getElementById('caught-by-list').innerHTML = hunters.map(h => `
+        <button onclick="confirmCaughtBy('${h.id}', '${h.name.replace(/'/g, '')}')" class="tap w-full surface-2 h-14 rounded-2xl px-4 flex items-center gap-3 font-extrabold text-sm">
+          <div class="w-9 h-9 rounded-full surface flex items-center justify-center text-lg overflow-hidden">${avatarHtml(h.avatar)}</div>
+          <span class="flex-1 text-left">${h.name}</span>
+          <span class="text-xs font-black text-[#FF4D6D]">Pegou</span>
+        </button>
+      `).join('');
+      document.getElementById('modal-caught-by').classList.remove('hidden');
+    }
+
+    function confirmCaughtBy(hunterId, hunterName) {
+      document.getElementById('modal-caught-by').classList.add('hidden');
+      const me = appState.room.players[appState.profile.id];
+      if (!me) return;
+      vibrate([80, 40, 120]);
+      me.caughtByName = hunterName;
+      if (appState.room.mode === 'infection') {
+        showToast('Você agora é CAÇADOR');
+      } else {
+        me.alive = false;
+        showToast('Você foi pego — Assistindo ao vivo');
+      }
+      publishPlayerPresence();
+      publishEvent('capture', { victimId: me.id, caughtById: hunterId, caughtByName: hunterName });
+      updateGameHudRole();
+      renderMiniMenu();
+    }
+
+    // ==================================================================
+    // 13. CHAT SYSTEM (TEAM + GENERAL — TEXT, PHOTO & AUDIO)
+    // ==================================================================
+    function openChatSheet() {
+      appState.chat.open = true;
+      appState.chat.unread = 0;
+      updateChatBadge();
+      document.getElementById('sheet-chat').classList.remove('hidden-sheet');
+      switchChatChannel(appState.chat.channel, appState.chat.channel === 'team' ? 0 : 1);
+    }
+    function closeChatSheet() {
+      appState.chat.open = false;
+      document.getElementById('sheet-chat').classList.add('hidden-sheet');
+    }
+    function updateChatBadge() {
+      const b = document.getElementById('chat-unread-badge');
+      b.textContent = appState.chat.unread;
+      b.classList.toggle('hidden', appState.chat.unread === 0);
+    }
+
+    function switchChatChannel(ch, idx) {
+      appState.chat.channel = ch;
+      const myRole = getPlayerRole(appState.profile.id);
+      const teamColor = (myRole === 'hunter' || myRole === 'red') ? '#FF4D6D' : '#3B82F6';
+      const bg = ch === 'general' ? '#9333EA' : teamColor;
+
+      const btns = document.querySelectorAll('.chat-tab');
+      btns.forEach((b, i) => {
+        b.classList.toggle('text-white', i === idx);
+        b.classList.toggle('text-[var(--muted)]', i !== idx);
+      });
+      moveGooey('chat-pill', 'chat-trail', btns[idx], bg);
+      document.getElementById('chat-general-banner').classList.toggle('hidden', ch !== 'general');
+      document.getElementById('btn-chat-send').style.background = bg;
+      document.getElementById('btn-chat-send').style.color = '#FFFFFF';
+      renderChatMessages();
+    }
+
+    function renderChatMessages() {
+      const ch = appState.chat.channel;
+      const list = appState.chat.messages.filter(m => m.channel === ch);
+      const box = document.getElementById('chat-messages');
+      box.innerHTML = list.map(m => {
+        const mine = m.sender === appState.profile.id;
+        const bubbleBg = mine ? (ch === 'general' ? 'bg-[#9333EA] text-white' : 'bg-[#00E5A3] text-[#04130E]') : 'surface';
+        let content = '';
+        if (m.text) content += `<div class="text-sm font-semibold break-words">${m.text}</div>`;
+        if (m.photo) content += `<img src="${m.photo}" class="rounded-2xl max-h-48 mt-1" />`;
+        if (m.audio) content += `<audio controls src="${m.audio}" class="h-9 max-w-[200px] mt-1"></audio>`;
+        return `
+          <div class="flex flex-col ${mine ? 'items-end' : 'items-start'}">
+            <span class="text-[10px] font-extrabold text-[var(--muted)] px-2 mb-0.5">${m.senderName}</span>
+            <div class="max-w-[80%] rounded-[22px] px-4 py-2.5 ${bubbleBg}">${content}</div>
+          </div>
+        `;
+      }).join('') || '<div class="text-center text-xs text-[var(--muted)] pt-12">Nenhuma mensagem ainda</div>';
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendChatText() {
+      const inp = document.getElementById('chat-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      publishEvent('chat', { channel: appState.chat.channel, team: getPlayerRole(appState.profile.id), senderName: appState.profile.name, text });
+    }
+
+    function sendChatPhoto(ev) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const max = 480;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = img.width * scale; c.height = img.height * scale;
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const photo = c.toDataURL('image/jpeg', 0.65);
+          publishEvent('chat', { channel: appState.chat.channel, team: getPlayerRole(appState.profile.id), senderName: appState.profile.name, photo });
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function startChatAudio(e) {
+      if (e) e.preventDefault();
+      document.getElementById('btn-chat-mic').classList.add('bg-[#FF4D6D]', 'text-white');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        appState.chat.chunks = [];
+        const mr = new MediaRecorder(stream);
+        mr.ondataavailable = ev => { if (ev.data.size > 0) appState.chat.chunks.push(ev.data); };
+        mr.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(appState.chat.chunks, { type: 'audio/webm' });
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            publishEvent('chat', { channel: appState.chat.channel, team: getPlayerRole(appState.profile.id), senderName: appState.profile.name, audio: reader.result });
+          };
+          reader.readAsDataURL(blob);
+        };
+        mr.start();
+        appState.chat.mediaRecorder = mr;
+      } catch (err) {
+        showToast('Permita o microfone');
+      }
+    }
+
+    function stopChatAudio() {
+      document.getElementById('btn-chat-mic').classList.remove('bg-[#FF4D6D]', 'text-white');
+      if (appState.chat.mediaRecorder?.state === 'recording') appState.chat.mediaRecorder.stop();
+    }
+
+    // ==================================================================
+    // 14. CTF & VOTE
+    // ==================================================================
+    function handleCtfAction() {
+      const myTeam = getPlayerRole(appState.profile.id);
+      if (!appState.gps.pos) { showToast('Aguardando GPS'); return; }
+      const enemyTeam = myTeam === 'blue' ? 'red' : 'blue';
+      if (!appState.room.flags[myTeam]) {
+        appState.room.flags[myTeam] = appState.gps.pos.slice();
+        publishRoomMeta();
+        showToast('Bandeira fincada');
+        document.getElementById('btn-ctf-act').textContent = 'ROUBAR BANDEIRA';
+      } else if (appState.room.flags[enemyTeam] && haversine(appState.gps.pos, appState.room.flags[enemyTeam]) < 15) {
+        appState.profile.stats.flagCaps++;
+        hostEndGame(myTeam, `Time ${myTeam === 'blue' ? 'Azul' : 'Vermelho'} capturou a bandeira!`);
+      } else {
+        showToast('Aproxime-se a menos de 15m da bandeira inimiga');
+      }
+    }
+
+    function openVoteSheet() {
+      const list = Object.values(appState.room.players).filter(p => p.alive);
+      document.getElementById('vote-list').innerHTML = list.map(p => `
+        <button onclick="castVote('${p.id}','${p.name}')" class="tap w-full surface-2 h-14 rounded-2xl px-4 flex items-center justify-between font-extrabold text-sm">
+          <span>${p.name}</span><span class="text-[#9333EA]">Votar</span>
+        </button>
+      `).join('');
+      document.getElementById('modal-vote').classList.remove('hidden');
+    }
+    function closeVoteSheet() { document.getElementById('modal-vote').classList.add('hidden'); }
+    function castVote(uid, name) {
+      closeVoteSheet();
+      showToast(`Voto registrado em ${name}`);
+      if (uid === appState.room.infiltratorId) hostEndGame('runner', `Infiltrado (${name}) descoberto!`);
+    }
+
+    // ==================================================================
+    // 15. POST-GAME (VITÓRIA/DERROTA + GLOBAL STATS + REPLAY + NEW ROUND)
+    // ==================================================================
+    function hostEndGame(winnerTeam = 'runner', winnerText = 'Rodada Finalizada') {
+      appState.room.status = 'ended';
+      appState.room.winnerTeam = winnerTeam;
+      appState.room.winnerText = winnerText;
+      publishRoomMeta();
+      enterPostGame();
+    }
+
+    function enterPostGame() {
+      clearInterval(appState.game.tick);
+      clearInterval(appState.gps.backupTimer);
+      if (appState.gps.watchId) { navigator.geolocation.clearWatch(appState.gps.watchId); appState.gps.watchId = null; }
+
+      document.getElementById('screen-game').classList.add('hidden');
+      const pg = document.getElementById('screen-postgame');
+      pg.classList.remove('hidden-sheet');
+
+      const myRole = getPlayerRole(appState.profile.id);
+      const won = myRole === appState.room.winnerTeam;
+      pg.classList.toggle('theme-victory', won);
+      pg.classList.toggle('theme-defeat', !won);
+
+      document.getElementById('pg-outcome').textContent = won ? 'VITÓRIA' : 'DERROTA';
+      document.getElementById('pg-outcome').style.color = won ? '#00E5A3' : '#EF4444';
+      document.getElementById('pg-result-badge').textContent = won ? 'VOCÊ VENCEU' : 'FIM DA RODADA';
+      document.getElementById('pg-result-badge').style.color = won ? '#FFB703' : '#EF4444';
+      document.getElementById('pg-title').textContent = appState.room.winnerText || 'Rodada Finalizada';
+
+      const elapsedSec = Math.max(1, Math.floor((Date.now() - (appState.room.startedAt || Date.now())) / 1000));
+      const myCaps = appState.room.roundCaptures[appState.profile.id] || 0;
+      const basePts = won ? 150 : 30;
+      const capPts = myCaps * 75;
+      const timePts = Math.floor(elapsedSec / 6);
+      const distPts = Math.floor(appState.gps.distanceM / 15);
+      const totalPts = basePts + capPts + timePts + distPts;
+
+      // Update Profile Stats
+      const s = appState.profile.stats;
+      s.games++;
+      if (won) {
+        s.wins++;
+        if (myRole === 'runner') s.runnerWins++;
+        if (myRole === 'hunter') s.hunterWins++;
+        if (appState.room.mode === 'infiltrator') s.infilWins++;
+      } else {
+        s.losses = (s.losses || 0) + 1;
+      }
+      s.captures += myCaps;
+      s.distM += appState.gps.distanceM;
+      if (elapsedSec > s.maxTimeSec) s.maxTimeSec = elapsedSec;
+      s.points += totalPts;
+      if (appState.room.rules.chaos) s.chaosGames++;
+      checkAchievements();
+      saveProfile();
+      publishPlayerPresence();
+
+      document.getElementById('pg-time').textContent = formatMMSS(elapsedSec);
+      document.getElementById('pg-dist').textContent = appState.profile.unit === 'mi'
+        ? `${(appState.gps.distanceM / 1609.34).toFixed(2)} mi`
+        : `${(appState.gps.distanceM / 1000).toFixed(2)} km`;
+      document.getElementById('pg-pts').textContent = `+${totalPts}`;
+
+      document.getElementById('pg-pts-breakdown').innerHTML = `
+        <div class="flex justify-between"><span>${won ? 'Bônus de Vitória' : 'Participação'}</span><span class="text-[#00E5A3]">+${basePts} pts</span></div>
+        <div class="flex justify-between"><span>Capturas (${myCaps})</span><span class="text-[#FFB703]">+${capPts} pts</span></div>
+        <div class="flex justify-between"><span>Tempo & Distância</span><span>+${timePts + distPts} pts</span></div>
+      `;
+
+      // Global Match Statistics (All Players)
+      const all = Object.values(appState.room.players);
+      document.getElementById('pg-all-stats').innerHTML = all.map(p => {
+        const pRole = getPlayerRole(p.id);
+        const pWon = pRole === appState.room.winnerTeam;
+        const caps = appState.room.roundCaptures[p.id] || 0;
+        const pPts = (pWon ? 150 : 30) + caps * 75 + Math.floor((p.survivedSec || elapsedSec) / 6) + Math.floor((p.roundDistM || 0) / 15);
+        return `
+          <div class="surface rounded-[24px] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full surface-2 flex items-center justify-center text-lg overflow-hidden">${avatarHtml(p.avatar)}</div>
+                <div>
+                  <div class="text-sm font-black">${p.name}</div>
+                  <div class="text-[11px] font-bold ${pWon ? 'text-[#00E5A3]' : 'text-[#FF4D6D]'}">${pWon ? 'Vitória' : 'Derrota'} • ${pRole.toUpperCase()}</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-base font-black text-[#FFB703] tabular">+${pPts}</div>
+                <div class="text-[10px] font-bold text-[var(--muted)]">${caps} capturas</div>
+              </div>
+            </div>
+            <div class="flex justify-between text-[11px] font-bold text-[var(--muted)] pt-2 border-t border-[var(--border)]">
+              <span>Dist: ${((p.roundDistM || 0) / 1000).toFixed(2)} km</span>
+              <span>${p.caughtByName ? `Pego por: ${p.caughtByName}` : 'Sobreviveu'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const isHost = appState.room.hostId === appState.profile.id;
+      document.getElementById('btn-new-round').classList.toggle('hidden', !isHost);
+      document.getElementById('guest-wait-round').classList.toggle('hidden', isHost);
+
+      switchPostGameTab(0);
+      setTimeout(initReplayMap, 350);
+    }
+
+    function switchPostGameTab(idx) {
+      ['pg-pane-summary', 'pg-pane-stats', 'pg-pane-replay'].forEach((id, i) => {
+        document.getElementById(id).classList.toggle('hidden', i !== idx);
+      });
+      const btns = document.querySelectorAll('.pg-tab');
+      btns.forEach((b, i) => { b.classList.toggle('text-[#04130E]', i === idx); b.classList.toggle('text-[var(--muted)]', i !== idx); });
+      moveGooey('pg-pill', 'pg-trail', btns[idx]);
+      if (idx === 2 && replayMap) setTimeout(() => replayMap.invalidateSize(), 120);
+    }
+
+    function hostNewRound() {
+      if (appState.room.hostId !== appState.profile.id) return;
+      appState.room.status = 'lobby';
+      appState.room.roundCaptures = {};
+      appState.room.flags = { blue: null, red: null };
+      publishRoomMeta();
+      publishEvent('new_round');
+      returnToLobbyForNewRound();
+    }
+
+    function returnToLobbyForNewRound() {
+      if (appState.game.replayTimer) clearInterval(appState.game.replayTimer);
+      Object.values(appState.room.players).forEach(p => { p.alive = true; p.exposed = false; p.caughtByName = null; p.lastPingPos = null; });
+      document.getElementById('screen-postgame').classList.add('hidden-sheet');
+      document.getElementById('screen-lobby').classList.remove('hidden-sheet');
+      renderLobby();
+      showToast('Pronto para o Novo Round!');
+    }
+
+    function exitToHomeFromPostGame() {
+      if (appState.game.replayTimer) clearInterval(appState.game.replayTimer);
+      document.getElementById('screen-postgame').classList.add('hidden-sheet');
+      leaveRoom();
+    }
+
+    let replayMarker = null;
+    function initReplayMap() {
+      if (replayMap) { replayMap.remove(); replayMap = null; }
+      const center = appState.gps.path[0] || appState.room.rules.center;
+      replayMap = L.map('replay-map', { zoomControl: false }).setView(center, 16);
+      L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20 }).addTo(replayMap);
+      if (appState.gps.path.length > 1) {
+        const line = L.polyline(appState.gps.path, { color: '#00E5A3', weight: 4 }).addTo(replayMap);
+        replayMap.fitBounds(line.getBounds(), { padding: [24, 24] });
+      }
+      appState.game.replayIdx = 0;
+    }
+
+    function toggleReplay() {
+      const btn = document.getElementById('btn-rep-play');
+      if (appState.game.replayTimer) {
+        clearInterval(appState.game.replayTimer); appState.game.replayTimer = null; btn.textContent = '▶';
+      } else {
+        btn.textContent = '⏸';
+        appState.game.replayTimer = setInterval(() => {
+          const frames = appState.game.replayFrames;
+          if (!frames.length) return;
+          appState.game.replayIdx = (appState.game.replayIdx + 1) % frames.length;
+          document.getElementById('rep-scrub').value = Math.round((appState.game.replayIdx / frames.length) * 100);
+          drawReplayDot(frames[appState.game.replayIdx].pos);
+        }, 400 / appState.game.replaySpeed);
+      }
+    }
+    function cycleReplaySpeed() {
+      const spds = [1, 4, 8];
+      appState.game.replaySpeed = spds[(spds.indexOf(appState.game.replaySpeed) + 1) % spds.length];
+      document.getElementById('btn-rep-spd').textContent = `${appState.game.replaySpeed}x`;
+    }
+    function scrubReplay(val) {
+      const frames = appState.game.replayFrames;
+      if (!frames.length) return;
+      appState.game.replayIdx = Math.floor((val / 100) * (frames.length - 1));
+      drawReplayDot(frames[appState.game.replayIdx].pos);
+    }
+    function drawReplayDot(pos) {
+      if (!replayMap || !pos) return;
+      if (replayMarker) replayMap.removeLayer(replayMarker);
+      replayMarker = L.circleMarker(pos, { radius: 8, color: '#FFFFFF', weight: 3, fillColor: '#00E5A3', fillOpacity: 1 }).addTo(replayMap);
+    }
+
+    function downloadStoryCard() {
+      const c = document.getElementById('story-canvas');
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0B0F1A';
+      ctx.fillRect(0, 0, 1080, 1920);
+      ctx.fillStyle = '#00E5A3';
+      ctx.font = '900 120px -apple-system, Inter, sans-serif';
+      ctx.fillText('RASTRO', 90, 240);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '700 44px -apple-system, Inter, sans-serif';
+      ctx.fillText(appState.profile.name.toUpperCase(), 90, 320);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 84px -apple-system, Inter, sans-serif';
+      ctx.fillText(document.getElementById('pg-outcome').textContent, 90, 500);
+      ctx.fillStyle = '#141B2D';
+      ctx.fillRect(90, 1280, 900, 360);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 54px -apple-system, Inter, sans-serif';
+      ctx.fillText(`Tempo: ${document.getElementById('pg-time').textContent}`, 140, 1390);
+      ctx.fillText(`Distância: ${document.getElementById('pg-dist').textContent}`, 140, 1480);
+      ctx.fillStyle = '#00E5A3';
+      ctx.fillText(`Pontos: ${document.getElementById('pg-pts').textContent}`, 140, 1570);
+      const a = document.createElement('a');
+      a.download = `RASTRO-${Date.now()}.png`;
+      a.href = c.toDataURL('image/png');
+      a.click();
+      showToast('Card 9:16 salvo');
+    }
+
+    // ==================================================================
+    // 16. RANKING (ALL KNOWN PLAYERS + DETAIL MODAL)
+    // ==================================================================
+    function setRankingFilter(idx, f) {
+      appState.rankingFilter = f;
+      const btns = document.querySelectorAll('.rk-tab');
+      btns.forEach((b, i) => { b.classList.toggle('text-[#04130E]', i === idx); b.classList.toggle('text-[var(--muted)]', i !== idx); });
+      moveGooey('rk-pill', 'rk-trail', btns[idx]);
+      renderRankings();
+    }
+
+    function renderRankings() {
+      const list = Object.values(appState.knownPlayers).sort((a, b) => (b.points || 0) - (a.points || 0));
+      document.getElementById('ranking-list').innerHTML = list.map((r, i) => {
+        const isMe = r.id === appState.profile.id;
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+        return `
+          <div onclick="openPlayerModal('${r.id}')" class="p-4 flex items-center justify-between cursor-pointer active:bg-[var(--surface-2)]">
+            <div class="flex items-center gap-3.5">
+              <span class="w-7 text-sm font-black tabular text-center">${medal}</span>
+              <div class="w-10 h-10 rounded-full surface-2 flex items-center justify-center text-lg overflow-hidden">${avatarHtml(r.avatar)}</div>
+              <div>
+                <div class="text-sm font-extrabold flex items-center gap-1.5">
+                  <span>${r.name}</span>
+                  ${isMe ? '<span class="px-1.5 py-0.5 rounded-md bg-[#00E5A3]/20 text-[#00E5A3] text-[9px] font-black">VOCÊ</span>' : ''}
+                </div>
+                <div class="text-[11px] font-semibold text-[var(--muted)]">${r.wins || 0} vitórias • ${r.captures || 0} capturas</div>
+              </div>
+            </div>
+            <div class="text-base font-black tabular text-[#FFB703]">${r.points || 0}</div>
+          </div>
+        `;
+      }).join('') || '<div class="p-8 text-center text-sm text-[var(--muted)]">Jogue uma partida para pontuar</div>';
+    }
+
+    function openPlayerModal(uid) {
+      const r = appState.knownPlayers[uid];
+      if (!r) return;
+      document.getElementById('pl-avatar').innerHTML = avatarHtml(r.avatar);
+      document.getElementById('pl-name').textContent = r.name;
+      document.getElementById('pl-stats').innerHTML = `
+        <div class="surface-2 rounded-2xl p-3"><div class="text-lg font-black text-[#FFB703]">${r.points || 0}</div><div class="text-[10px] font-bold text-[var(--muted)]">Pontos</div></div>
+        <div class="surface-2 rounded-2xl p-3"><div class="text-lg font-black text-[#00E5A3]">${r.wins || 0}</div><div class="text-[10px] font-bold text-[var(--muted)]">Vitórias</div></div>
+        <div class="surface-2 rounded-2xl p-3"><div class="text-lg font-black text-[#FF4D6D]">${r.captures || 0}</div><div class="text-[10px] font-bold text-[var(--muted)]">Capturas</div></div>
+        <div class="surface-2 rounded-2xl p-3"><div class="text-lg font-black">${((r.distM || 0) / 1000).toFixed(1)} km</div><div class="text-[10px] font-bold text-[var(--muted)]">Distância</div></div>
+      `;
+      document.getElementById('modal-player').classList.remove('hidden');
+    }
+    function closePlayerModal() { document.getElementById('modal-player').classList.add('hidden'); }
+
+    // ==================================================================
+    // 17. MATH HELPERS
+    // ==================================================================
+    function formatMMSS(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = (sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+    function haversine(p1, p2) {
+      const R = 6371000;
+      const dLat = (p2[0] - p1[0]) * Math.PI / 180;
+      const dLon = (p2[1] - p1[1]) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(p1[0] * Math.PI / 180) * Math.cos(p2[0] * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+  </script>
+</body>
+</html>
